@@ -497,25 +497,34 @@ kbd {
   animation: rise 0.5s var(--ease) both;
   transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s;
 }
+.result-card.no-animation { animation: none; }
 .result-card:hover {
   transform: translateY(-3px);
   box-shadow: var(--card-shadow-hover);
   border-color: rgba(0, 113, 227, 0.24);
 }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-.card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.source-switch { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .source-badge {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 4px 9px;
   border-radius: 999px;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.01em;
   background: var(--panel-muted);
   color: var(--text-secondary);
+  transition: box-shadow 0.18s var(--ease), background 0.18s var(--ease);
 }
+.source-badge.active { box-shadow: inset 0 0 0 1.5px currentColor; }
+.source-badge:not(button) { cursor: default; }
 .source-badge svg { width: 12px; height: 12px; }
 .source-badge.ncm { background: rgba(230, 0, 38, 0.1); color: #d60024; }
 .source-badge.qq { background: rgba(49, 194, 124, 0.12); color: #1b9e5f; }

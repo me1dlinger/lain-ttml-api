@@ -250,7 +250,8 @@ String get homeJs => r'''
     token: '',
     offset: 0,
     total: 0,
-    items: [],
+    groups: [],
+    groupMap: new Map(),
     loading: false,
     searched: false,
     sheetItem: null,
@@ -306,28 +307,103 @@ String get homeJs => r'''
     emptyEl.hidden = true;
   }
 
-  function cardHtml(item, index) {
+  const SOURCE_ORDER = ['ncm', 'qq', 'am', 'spotify'];
+
+  function normalized(value) {
+    return String(value == null ? '' : value).toLowerCase().replace(/\s+/g, ' ').trim();
+  }
+
+  // Same title + artists across different sources is one song. Album names
+  // differ between stores often enough that they are not part of the key.
+  function groupKey(item) {
+    const title = normalized(item.title);
+    const artists = (item.artists || []).map(normalized).filter(Boolean).sort().join('/');
+    return title ? title + '|' + artists : (item.source || '') + ':' + (item.ttmlId || '');
+  }
+
+  function selectedItem(group) {
+    return group.sources[group.selectedSource] || group.entries[0];
+  }
+
+  function addToGroups(items) {
+    for (const item of items) {
+      const key = groupKey(item);
+      let group = state.groupMap.get(key);
+      if (!group) {
+        group = {
+          key,
+          title: item.title || '(无标题)',
+          artists: item.artists || [],
+          album: item.album || '',
+          entries: [],
+          sources: {},
+          selectedSource: item.source || '',
+          match: item.match || '',
+          score: Number(item.score) || 0
+        };
+        state.groups.push(group);
+        state.groupMap.set(key, group);
+      }
+      group.entries.push(item);
+      const source = item.source || 'unknown';
+      const current = group.sources[source];
+      if (!current || Number(item.score) > Number(current.score)) group.sources[source] = item;
+      if (!group.album && item.album) group.album = item.album;
+      if (Number(item.score) > group.score) {
+        group.score = Number(item.score);
+        group.match = item.match || group.match;
+      }
+      if (!group.selectedSource) group.selectedSource = source;
+    }
+  }
+
+  function idsHtml(item) {
     const ids = Object.entries(item.ids || {}).slice(0, 4);
-    const source = escapeHtml(item.source || '');
-    const title = escapeHtml(item.title || '(无标题)');
-    const artists = (item.artists || []).map(escapeHtml).join(' / ');
-    const album = escapeHtml(item.album || '');
+    if (!ids.length) return '';
+    return ids.map(([key, value]) =>
+      '<button class="id-chip" type="button" data-action="use-id" data-source-key="' + escapeHtml(key) +
+      '" data-id="' + escapeHtml(value) + '" title="用这个 ID 精确搜索"><b>' + escapeHtml(key) + '</b>' +
+      escapeHtml(value) + '</button>').join('');
+  }
+
+  function sourceSwitchHtml(group) {
+    const sources = SOURCE_ORDER.filter((source) => group.sources[source]);
+    Object.keys(group.sources).forEach((source) => {
+      if (!sources.includes(source)) sources.push(source);
+    });
+    return '<div class="source-switch" role="tablist" aria-label="音源">' + sources.map((source) => {
+      const active = source === group.selectedSource;
+      return '<button class="source-badge ' + escapeHtml(source) + (active ? ' active' : '') +
+        '" type="button" data-action="select-source" data-source="' + escapeHtml(source) +
+        '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
+        L.ICONS.music + escapeHtml(sourceLabel(source)) + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function variantLabel(group) {
+    if (group.entries.length <= 1) return formatMatch(selectedItem(group).match);
+    return Object.keys(group.sources).length + ' 个音源 · ' + group.entries.length + ' 个条目';
+  }
+
+  function cardHtml(group, index, animate) {
+    const item = selectedItem(group);
+    if (!item) return '';
+    const title = escapeHtml(group.title || '(无标题)');
+    const artists = (group.artists || []).map(escapeHtml).join(' / ');
+    const album = escapeHtml(group.album || '');
     const path = escapeHtml(item.ttmlPath || '');
-    const match = escapeHtml(formatMatch(item.match));
-    const score = Number(item.score);
-    return '<article class="result-card" data-index="' + index + '" style="animation-delay:' +
-      Math.min(index, 8) * 35 + 'ms">' +
-      '<div class="card-top">' +
-        '<span class="source-badge ' + source + '">' + L.ICONS.music + escapeHtml(sourceLabel(item.source)) + '</span>' +
+    const match = escapeHtml(formatMatch(group.match || item.match));
+    const score = Number(group.score);
+    return '<article class="result-card' + (animate ? '' : ' no-animation') +
+      '" data-index="' + index + '"' +
+      (animate ? ' style="animation-delay:' + Math.min(index, 8) * 35 + 'ms"' : '') + '>' +
+      '<div class="card-top">' + sourceSwitchHtml(group) +
         '<span class="match-chip">' + match + (Number.isFinite(score) ? ' · ' + Math.round(score) : '') + '</span>' +
       '</div>' +
       '<h3 class="card-title" title="' + title + '">' + title + '</h3>' +
       '<p class="card-artists">' + (artists || '未知艺人') + '</p>' +
       '<p class="card-album">' + (album || '未知专辑') + '</p>' +
-      '<div class="id-row">' + ids.map(([key, value]) =>
-        '<button class="id-chip" type="button" data-action="use-id" data-source-key="' + escapeHtml(key) +
-        '" data-id="' + escapeHtml(value) + '" title="用这个 ID 精确搜索"><b>' + escapeHtml(key) + '</b>' +
-        escapeHtml(value) + '</button>').join('') + '</div>' +
+      '<div class="id-row">' + idsHtml(item) + '</div>' +
       '<div class="card-actions">' +
         '<button class="btn btn-primary btn-sm" type="button" data-action="preview">' +
           L.ICONS.play + '<span>预览歌词</span></button>' +
@@ -335,16 +411,33 @@ String get homeJs => r'''
         '<button class="btn-icon" type="button" data-action="download" title="下载 TTML 文件" aria-label="下载 TTML 文件">' + L.ICONS.download + '</button>' +
       '</div>' +
       '<div class="card-footnote"><span class="path-text" title="' + path + '">' + path + '</span>' +
-        '<span>' + (item.match ? match : '') + '</span></div>' +
+        '<span>' + escapeHtml(variantLabel(group)) + '</span></div>' +
       '</article>';
   }
 
-  function renderItems(items, append) {
-    if (!append) resultsEl.innerHTML = '';
-    const start = append ? state.items.length - items.length : 0;
-    const html = items.map((item, offset) => cardHtml(item, start + offset)).join('');
-    resultsEl.insertAdjacentHTML('beforeend', html);
+  function renderGroups(animate) {
+    resultsEl.innerHTML = state.groups.map((group, index) => cardHtml(group, index, animate)).join('');
     emptyEl.hidden = true;
+  }
+
+  function updateCard(card, group) {
+    const item = selectedItem(group);
+    if (!item) return;
+    $$('[data-action="select-source"]', card).forEach((button) => {
+      const active = button.dataset.source === group.selectedSource;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const idRow = card.querySelector('.id-row');
+    if (idRow) idRow.innerHTML = idsHtml(item);
+    const path = item.ttmlPath || '';
+    const pathEl = card.querySelector('.path-text');
+    if (pathEl) {
+      pathEl.textContent = path;
+      pathEl.title = path;
+    }
+    const note = card.querySelector('.card-footnote span:last-child');
+    if (note) note.textContent = variantLabel(group);
   }
 
   function updateMeta() {
@@ -352,8 +445,12 @@ String get homeJs => r'''
       metaEl.textContent = '输入关键词或音源 ID';
       return;
     }
-    metaEl.innerHTML = '共 <strong>' + formatNumber(state.total) + '</strong> 条匹配，已显示 ' +
-      formatNumber(state.items.length) + ' 条';
+    let message = '共 <strong>' + formatNumber(state.total) + '</strong> 个条目，聚合为 <strong>' +
+      formatNumber(state.groups.length) + '</strong> 首';
+    if (state.offset < state.total) {
+      message += '，已加载 ' + formatNumber(state.offset) + ' 个条目';
+    }
+    metaEl.innerHTML = message;
   }
 
   async function runSearch(options) {
@@ -374,7 +471,9 @@ String get homeJs => r'''
     state.searched = true;
     if (!opts.append) {
       state.offset = 0;
-      state.items = [];
+      state.total = 0;
+      state.groups = [];
+      state.groupMap = new Map();
       skeletons(4);
       resultsEl.setAttribute('aria-busy', 'true');
     }
@@ -391,21 +490,21 @@ String get homeJs => r'''
       });
       const items = body.items || [];
       state.total = body.total || 0;
-      state.items = state.items.concat(items);
-      state.offset = state.items.length;
-      if (state.items.length === 0) {
+      addToGroups(items);
+      state.offset += items.length;
+      if (state.groups.length === 0) {
         resultsEl.innerHTML = '';
         showEmpty('没有结果', '换一个关键词，或使用音源 ID。');
       } else {
-        renderItems(items, !!opts.append);
+        renderGroups(!opts.append);
       }
-      loadMoreBtn.hidden = state.items.length >= state.total;
+      loadMoreBtn.hidden = state.offset >= state.total;
       updateMeta();
-      if (opts.openFirst && state.items.length > 0) {
-        openPreview(state.items[0]);
+      if (opts.openFirst && state.groups.length > 0) {
+        openPreview(selectedItem(state.groups[0]));
       }
     } catch (error) {
-      if (opts.append && state.items.length) {
+      if (opts.append && state.groups.length) {
         toast(error.message || '加载更多失败', 'error');
         return;
       }
@@ -470,9 +569,16 @@ String get homeJs => r'''
     if (!actionEl) return;
     const card = actionEl.closest('.result-card');
     if (!card) return;
-    const item = state.items[Number(card.dataset.index)];
-    if (!item) return;
+    const group = state.groups[Number(card.dataset.index)];
+    if (!group) return;
     const action = actionEl.dataset.action;
+    if (action === 'select-source') {
+      group.selectedSource = actionEl.dataset.source || '';
+      updateCard(card, group);
+      return;
+    }
+    const item = selectedItem(group);
+    if (!item) return;
     if (action === 'preview') {
       openPreview(item);
     } else if (action === 'copy') {
@@ -488,8 +594,7 @@ String get homeJs => r'''
   });
 
   loadMoreBtn.addEventListener('click', () => {
-    if (state.loading) return;
-    state.offset = state.items.length;
+    if (state.loading || state.offset >= state.total) return;
     runSearch({ append: true });
   });
 
