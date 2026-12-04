@@ -40,17 +40,17 @@ docker run -d --name lain-ttml-api \
   -e ADMIN_KEY=change-me \
   -v "$PWD/lain-ttml-cache:/app/cache" \
   --restart unless-stopped \
-  ghcr.io/meidlinger/lain-ttml-api:latest
+  meidlinger1024/lain-ttml-api:latest
 ```
 
-Docker Hub is also available: `meidlinger1024/lain-ttml-api:latest`.
+GHCR image: `ghcr.io/meidlinger/lain-ttml-api:latest`.
 
 ### Docker Compose
 
 ```yaml
 services:
   lain-ttml-api:
-    image: ghcr.io/meidlinger/lain-ttml-api:latest
+    image: meidlinger1024/lain-ttml-api:latest
     container_name: lain-ttml-api
     ports:
       - "8383:8383"
@@ -141,6 +141,8 @@ git push origin v1.0.0
 
 GHCR is the default registry. Set `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to
 push to Docker Hub as well. Tags include the version, major.minor and `latest`.
+If the GHCR package is not anonymously pullable, set it to public in GitHub
+Packages settings.
 
 ## Development
 

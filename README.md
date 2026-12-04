@@ -39,17 +39,17 @@ docker run -d --name lain-ttml-api \
   -e ADMIN_KEY=change-me \
   -v "$PWD/lain-ttml-cache:/app/cache" \
   --restart unless-stopped \
-  ghcr.io/meidlinger/lain-ttml-api:latest
+  meidlinger1024/lain-ttml-api:latest
 ```
 
-也可使用 Docker Hub：`meidlinger1024/lain-ttml-api:latest`。
+GHCR 镜像：`ghcr.io/meidlinger/lain-ttml-api:latest`。
 
 ### Docker Compose
 
 ```yaml
 services:
   lain-ttml-api:
-    image: ghcr.io/meidlinger/lain-ttml-api:latest
+    image: meidlinger1024/lain-ttml-api:latest
     container_name: lain-ttml-api
     ports:
       - "8383:8383"
@@ -137,7 +137,8 @@ git push origin v1.0.0
 ```
 
 默认推送到 GHCR；配置 `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 后同时推送 Docker Hub。
-镜像标签为版本号、主次版本号与 `latest`。
+镜像标签为版本号、主次版本号与 `latest`。GHCR 包如无法匿名拉取，请在 GitHub Packages
+设置中将其设为 public。
 
 ## 开发
 
