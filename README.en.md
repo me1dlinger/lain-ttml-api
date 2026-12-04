@@ -140,7 +140,7 @@ git push origin v1.0.0
 ```
 
 GHCR is the default registry. Set `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` to
-push to Docker Hub as well. Tags include the version, major.minor and `latest`.
+push to Docker Hub as well. Tags include the full version and `latest`.
 If the GHCR package is not anonymously pullable, set it to public in GitHub
 Packages settings.
 

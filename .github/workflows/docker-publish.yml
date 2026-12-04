@@ -2,7 +2,7 @@ name: Build and Push Multi-Arch Docker Image
 
 # 打 tag 即构建并推送，例如:
 #   git tag v1.0.0 && git push origin v1.0.0
-# 产物标签: 1.0.0 / 1.0 / latest
+# 产物标签: 1.0.0 / latest
 #
 # 也可以直接在 Actions 页面手动触发，并追加一个自定义标签。
 #
@@ -151,7 +151,6 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             version="${GITHUB_REF#refs/tags/v}"
             tags="${GHCR_IMAGE}:${version}
-          ${GHCR_IMAGE}:${version%.*.*}
           ${GHCR_IMAGE}:latest"
           else
             short="${GITHUB_SHA::7}"

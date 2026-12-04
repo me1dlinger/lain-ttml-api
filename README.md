@@ -137,7 +137,7 @@ git push origin v1.0.0
 ```
 
 默认推送到 GHCR；配置 `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 后同时推送 Docker Hub。
-镜像标签为版本号、主次版本号与 `latest`。GHCR 包如无法匿名拉取，请在 GitHub Packages
+镜像标签为完整版本号与 `latest`。GHCR 包如无法匿名拉取，请在 GitHub Packages
 设置中将其设为 public。
 
 ## 开发
