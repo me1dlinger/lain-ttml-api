@@ -1,0 +1,13 @@
+.git/
+.dart_tool/
+**/.dart_tool/
+test/
+.github/
+tool/
+
+# the image only needs the compiled binaries
+build/*
+!build/lain_ttml_api-*
+
+# runtime caches are created inside the container
+cache/

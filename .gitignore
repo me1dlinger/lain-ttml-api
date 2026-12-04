@@ -1,0 +1,18 @@
+# Dart / server
+.dart_tool/
+.packages
+build/
+config.conf
+
+# Runtime data (the index snapshot is committed by the sync workflow; TTML
+# files are cached at runtime and never committed)
+cache/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store
+*.iml
+
+# Local test artefacts
+*.log

@@ -1,0 +1,84 @@
+name: Sync AMLL index
+
+# 每周三 04:00 UTC 刷新一次 AMLL TTML DB 的元数据索引：
+#   1. 记录 AMLL TTML DB 当前 commit
+#   2. 下载整个数据库（约 300MB zip）并解析每个 TTML 头部的 amll:meta
+#   3. 生成 data/amll-index.json.gz（约 1MB），提交回仓库（镜像内置的快照）
+#   4. 同时发布到滚动 release `index-latest`，服务默认从这里拉取索引
+#
+# 也可以在 Actions 页面手动触发。
+on:
+  schedule:
+    - cron: "0 4 * * 3"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-index
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Dart
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: "3.9.2"
+
+      - name: Resolve dependencies
+        run: dart pub get
+
+      - name: Resolve the AMLL TTML DB commit
+        id: amll
+        run: |
+          set -euo pipefail
+          sha=$(curl -fsSL \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/amll-dev/amll-ttml-db/commits/main \
+            | jq -r .sha)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "AMLL TTML DB commit: $sha"
+
+      - name: Download AMLL TTML DB
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 -o /tmp/amll.zip \
+            https://codeload.github.com/amll-dev/amll-ttml-db/zip/refs/heads/main
+          unzip -q /tmp/amll.zip -d /tmp/amll
+
+      - name: Build the index
+        run: |
+          dart run tool/build_index.dart \
+            --repo /tmp/amll/amll-ttml-db-main \
+            --out data/amll-index.json.gz \
+            --commit "${{ steps.amll.outputs.sha }}"
+
+      - name: Publish the rolling index release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release view index-latest >/dev/null 2>&1 || gh release create \
+            index-latest \
+            --title "AMLL index snapshot" \
+            --notes "Rolling index of AMLL TTML DB metadata. Refreshed weekly."
+          gh release upload index-latest data/amll-index.json.gz --clobber
+
+      - name: Commit the snapshot into the repository
+        run: |
+          set -euo pipefail
+          git config user.name "lain-ttml-api bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -f data/amll-index.json.gz
+          if git diff --cached --quiet; then
+            echo "index unchanged"
+            exit 0
+          fi
+          git commit -m "chore: refresh the AMLL index snapshot"
+          git push
