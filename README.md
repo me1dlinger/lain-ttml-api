@@ -1,7 +1,6 @@
 # lain-ttml-api
 
 [![Docker Hub](https://img.shields.io/docker/v/meidlinger1024/lain-ttml-api?logo=docker&label=docker%20hub&color=2496ED)](https://hub.docker.com/repository/docker/meidlinger1024/lain-ttml-api/general)
-[![Docker Publish](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![Data](https://img.shields.io/badge/data-AMLL%20TTML%20DB%20(CC0)-brightgreen)](https://github.com/amll-dev/amll-ttml-db)
 
@@ -119,9 +118,12 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 
 ## 索引与缓存
 
-仓库内置 `data/amll-index.json.gz`，只含 TTML 元数据。启动时立即加载，
-随后从 `INDEX_URL` 后台刷新。`sync-index` workflow 每周三 04:00 UTC 重建索引并发布
-Release；管理页也可以立即更新或全量重建。
+镜像内置 `data/amll-index.json.gz`，只含 TTML 元数据，启动即可搜索。运行中的服务不依赖
+`sync-index` workflow：
+
+- 服务按 `INDEX_REFRESH_HOURS`（默认 6 小时）自动从 `INDEX_URL` 刷新，不需要手动拉取。
+- `/admin` 的定时任务可选择 `amll-db`：由服务进程自行下载 AMLL DB 并重建索引，不经过 GitHub Actions。
+- `sync-index` workflow 只负责更新仓库内置快照和滚动 Release，让新镜像与默认 `INDEX_URL` 保持最新；不运行它服务也能正常工作。
 
 TTML 正文首次请求时从 AMLL TTML DB 拉取，之后写入 `CACHE_DIR/ttml`，并发请求会合并。
 

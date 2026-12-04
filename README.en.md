@@ -1,7 +1,6 @@
 # lain-ttml-api
 
 [![Docker Hub](https://img.shields.io/docker/v/meidlinger1024/lain-ttml-api?logo=docker&label=docker%20hub&color=2496ED)](https://hub.docker.com/repository/docker/meidlinger1024/lain-ttml-api/general)
-[![Docker Publish](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![Data](https://img.shields.io/badge/data-AMLL%20TTML%20DB%20(CC0)-brightgreen)](https://github.com/amll-dev/amll-ttml-db)
 
@@ -120,10 +119,12 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 
 ## Index and cache
 
-The image contains `data/amll-index.json.gz`, metadata only. It is loaded at
-startup and refreshed from `INDEX_URL` in the background. The `sync-index`
-workflow rebuilds it every Wednesday at 04:00 UTC and publishes a release; the
-admin console can refresh or rebuild on demand.
+The image contains `data/amll-index.json.gz` (metadata only), so search works at
+startup. The running service does not depend on the `sync-index` workflow:
+
+- It refreshes from `INDEX_URL` every `INDEX_REFRESH_HOURS` (default 6 hours); no manual pull is needed.
+- The `/admin` schedule can use `amll-db`, which downloads AMLL DB and rebuilds the index inside the service, without GitHub Actions.
+- The `sync-index` workflow only keeps the bundled snapshot and rolling release current; the service runs fine without it.
 
 TTML files are fetched on first request, cached under `CACHE_DIR/ttml`, and
 concurrent requests are coalesced.
