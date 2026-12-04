@@ -186,6 +186,20 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Make the GHCR package public (best effort)
+        if: ${{ github.event_name == 'push' || inputs.push }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # A GITHUB_TOKEN can publish packages but is not guaranteed to be
+          # allowed to change their visibility; when it is not, the package has
+          # to be made public once under Settings -> Packages.
+          gh api --method PATCH \
+            -H "Accept: application/vnd.github+json" \
+            /user/packages/container/lain-ttml-api \
+            -f visibility=public || \
+            echo "::warning::Set the package visibility to public manually (package settings)."
+
       - name: Summary
         run: |
           echo "### Image pushed :whale:" >> "$GITHUB_STEP_SUMMARY"
