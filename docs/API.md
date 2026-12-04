@@ -105,6 +105,10 @@ curl -H 'Authorization: Bearer <token>' 'http://127.0.0.1:8383/api/search?title=
 | GET | `/api/resolve` | 返回最佳匹配 + 候选 |
 | GET | `/api/lyric/{source}/{id}` | 取 TTML（JSON 信封） |
 | GET | `/api/ttml/{source}/{id}` | 取 TTML 原文 |
+| GET | `/admin` | 索引管理页面 |
+| GET/PUT | `/api/admin/settings` | 自动更新计划 |
+| POST | `/api/admin/index/refresh` | 立即刷新索引 |
+| GET | `/api/admin/index/status` | 索引 / 任务 / 计划状态 |
 
 ---
 
@@ -243,7 +247,60 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 
 ---
 
-## 8. GET /health、GET /api/stats — 状态
+## 8. 管理接口（索引 / 定时任务）
+
+管理页面 `/admin` 只是这些接口的查看器；也可以直接调用。
+
+### GET /api/admin/index/status
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "body": {
+    "settings": { "autoRefresh": true, "intervalHours": 3, "source": "release",
+                  "lastRunAt": "...", "lastResult": "success", "lastEntries": 12707 },
+    "job": { "state": "success", "phase": "完成", "source": "release",
+             "startedAt": "...", "finishedAt": "...", "entries": 12707 },
+    "index": { "ready": true, "entries": 12707, "builtAt": "...",
+               "sourceCommit": "...", "state": "updated" }
+  }
+}
+```
+
+`job.state` 为 `idle` / `running` / `success` / `failed`；`running` 时 `phase` 是当前步骤
+（下载索引 / 下载 AMLL TTML DB / 解压 / 解析元数据 / 应用索引）。
+
+### GET /api/admin/settings
+
+同上，返回 `settings`、`job`、`index`。
+
+### PUT /api/admin/settings
+
+Body（字段均可选）：
+
+```json
+{ "autoRefresh": true, "intervalHours": 6, "source": "release" }
+```
+
+- `intervalHours` 范围 1–720；
+- `source`：`release`（下载预构建索引，快）或 `amll-db`（下载 AMLL DB 全量重建，约 300MB，需要 `unzip`）；
+- 保存后会立即重新安排定时任务。
+
+### POST /api/admin/index/refresh
+
+参数 `source`（可选，默认取设置）。立即开始一次刷新并返回任务：
+
+```json
+{ "code": 202, "msg": "refresh started",
+  "body": { "job": { "state": "running", "phase": "下载索引", "source": "release" } } }
+```
+
+已有刷新在跑时返回 `409`。刷新回归属索引的 `/health` 的 `job` 字段。
+
+---
+
+## 9. GET /health、GET /api/stats — 状态
 
 `/health`（不需要 token，不计限流）：
 
@@ -272,7 +329,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 
 ---
 
-## 9. 字段参考
+## 10. 字段参考
 
 | 字段 | 说明 |
 | --- | --- |
@@ -290,7 +347,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 
 ---
 
-## 10. 错误与排错
+## 11. 错误与排错
 
 | code | 场景 | 处理 |
 | --- | --- | --- |
@@ -299,6 +356,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 | 404 | 索引里没有该条目，或上游文件缺失 | 换一个候选；或等 AMLL DB 收录 |
 | 429 | 超过每分钟限流 | 按 `Retry-After` 重试 |
 | 502 | 上游（GitHub raw）返回异常状态 | 检查网络/代理/镜像前缀 |
+| 409 | 已有刷新任务在运行 | 轮询 `/api/admin/index/status`，完成后重试 |
 | 503 | 索引尚未加载完成 | 稍后重试，或检查 `/health` 的 `index.error` |
 | 500 | 服务内部错误 | 查看容器日志 |
 

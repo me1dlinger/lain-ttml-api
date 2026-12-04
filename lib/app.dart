@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:shelf/shelf.dart';
@@ -7,11 +8,15 @@ import 'package:shelf_router/shelf_router.dart';
 import 'app_config.dart';
 import 'model/source.dart';
 import 'router/response.dart';
+import 'service/admin_settings.dart';
+import 'service/index_scheduler.dart';
 import 'service/index_store.dart';
+import 'service/index_updater.dart';
 import 'service/rate_limiter.dart';
 import 'service/search_service.dart';
 import 'service/token_auth.dart';
 import 'service/ttml_service.dart';
+import 'web/admin_page.dart';
 import 'web/home_page.dart';
 
 /// The HTTP application: index + search + TTML delivery.
@@ -23,6 +28,8 @@ class LainTtmlApi {
     this.search,
     this.auth,
     this.limiter,
+    this.settingsStore,
+    this.updater,
   );
 
   factory LainTtmlApi({
@@ -31,8 +38,12 @@ class LainTtmlApi {
     TtmlService? ttml,
     TokenAuth? auth,
     RateLimiter? limiter,
+    AdminSettingsStore? settingsStore,
+    IndexUpdater? updater,
   }) {
     final indexStore = store ?? IndexStore(config: config);
+    final adminSettings =
+        settingsStore ?? AdminSettingsStore(file: File(config.adminSettingsPath));
     return LainTtmlApi._(
       config,
       indexStore,
@@ -45,6 +56,13 @@ class LainTtmlApi {
             publicBaseUrl: config.publicBaseUrl,
           ),
       limiter ?? RateLimiter(limit: config.rateLimitPerMinute),
+      adminSettings,
+      updater ??
+          IndexUpdater(
+            config: config,
+            store: indexStore,
+            settingsStore: adminSettings,
+          ),
     );
   }
 
@@ -54,21 +72,48 @@ class LainTtmlApi {
   final SearchService search;
   final TokenAuth auth;
   final RateLimiter limiter;
+  final AdminSettingsStore settingsStore;
+  final IndexUpdater updater;
+
+  IndexScheduler? _scheduler;
 
   final _startedAt = DateTime.now();
 
-  Future<void> start() => store.start();
+  Future<void> start() async {
+    await settingsStore.load();
+    await store.start();
+    _scheduler = IndexScheduler(updater: updater, settingsStore: settingsStore)
+      ..reschedule();
+  }
 
   void dispose() {
+    _scheduler?.dispose();
     store.dispose();
   }
 
   Handler get handler {
     final router = Router()
       ..get('/', _homePage)
+      ..get('/admin', _adminPage)
       ..get('/docs', _docsPage)
       ..get('/health', _health)
       ..get('/api/stats', (Request request) => _guarded(request, _stats))
+      ..get(
+        '/api/admin/settings',
+        (Request request) => _adminGuarded(request, _adminGetSettings),
+      )
+      ..put(
+        '/api/admin/settings',
+        (Request request) => _adminGuarded(request, _adminPutSettings),
+      )
+      ..post(
+        '/api/admin/index/refresh',
+        (Request request) => _adminGuarded(request, _adminRefresh),
+      )
+      ..get(
+        '/api/admin/index/status',
+        (Request request) => _adminGuarded(request, _adminStatus),
+      )
       ..get('/api/search', (Request request) => _guarded(request, _search))
       ..get('/api/resolve', (Request request) => _guarded(request, _resolve))
       ..get(
@@ -104,6 +149,21 @@ class LainTtmlApi {
     );
   }
 
+  Response _adminPage(Request request) {
+    final html = renderAdminPage(
+      authEnabled: auth.enabled,
+      indexState: store.state,
+      indexEntries: store.length,
+    );
+    return Response.ok(
+      html,
+      headers: {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+      },
+    );
+  }
+
   Response _docsPage(Request request) {
     final file = File('docs/API.md');
     if (!file.existsSync()) {
@@ -125,6 +185,7 @@ class LainTtmlApi {
         'status': ready ? 'ok' : 'warming',
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
+        'job': updater.job.toJson(),
       }),
       status: 200,
     );
@@ -150,6 +211,7 @@ class LainTtmlApi {
         'version': '1.0.0',
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
+        'job': updater.job.toJson(),
         'ttml': {
           'rawBase': config.rawBase,
           'mirror': config.mirrorPrefix.isEmpty ? null : config.mirrorPrefix,
@@ -298,6 +360,99 @@ class LainTtmlApi {
     );
   }
 
+  // ---- admin --------------------------------------------------------------
+
+  Future<Response> _adminGetSettings(Request request) async {
+    return jsonResponse(
+      envelope({
+        'settings': settingsStore.settings.toJson(),
+        'job': updater.job.toJson(),
+        'index': _indexInfo(),
+      }),
+      status: 200,
+    );
+  }
+
+  Future<Response> _adminPutSettings(Request request) async {
+    Object? raw;
+    try {
+      raw = jsonDecode(await request.readAsString());
+    } catch (_) {
+      return failure(400, 'body must be JSON');
+    }
+    if (raw is! Map) {
+      return failure(400, 'body must be a JSON object');
+    }
+    final settings = settingsStore.settings;
+    final autoRefresh = raw['autoRefresh'];
+    if (autoRefresh != null && autoRefresh is! bool) {
+      return failure(400, 'autoRefresh must be a boolean');
+    }
+    final interval = raw['intervalHours'];
+    if (interval != null && interval is! int) {
+      return failure(400, 'intervalHours must be an integer');
+    }
+    if (interval is int && (interval < 1 || interval > 24 * 30)) {
+      return failure(400, 'intervalHours must be 1..720');
+    }
+    final source = raw['source'];
+    if (source != null && !IndexUpdater.isKnownSource('$source')) {
+      return failure(400, 'source must be release or amll-db');
+    }
+    if (autoRefresh is bool) {
+      settings.autoRefresh = autoRefresh;
+    }
+    if (interval is int) {
+      settings.intervalHours = interval;
+    }
+    if (source != null) {
+      settings.source = '$source';
+    }
+    await settingsStore.save();
+    _scheduler?.reschedule();
+    return jsonResponse(
+      envelope({
+        'settings': settings.toJson(),
+        'job': updater.job.toJson(),
+        'index': _indexInfo(),
+      }),
+      status: 200,
+    );
+  }
+
+  Future<Response> _adminRefresh(Request request) async {
+    if (updater.running) {
+      return jsonResponse(
+        envelope(
+          {'job': updater.job.toJson()},
+          code: 409,
+          msg: 'a refresh is already running',
+        ),
+        status: 409,
+      );
+    }
+    final requested = param(request, 'source') ?? settingsStore.settings.source;
+    if (!IndexUpdater.isKnownSource(requested)) {
+      return failure(400, 'source must be release or amll-db');
+    }
+    final job = updater.start(source: requested);
+    return jsonResponse(
+      envelope({'job': job.toJson()}, code: 202, msg: 'refresh started'),
+      status: 202,
+    );
+  }
+
+  Future<Response> _adminStatus(Request request) async {
+    return jsonResponse(
+      envelope({
+        'settings': settingsStore.settings.toJson(),
+        'job': updater.job.toJson(),
+        'index': _indexInfo(),
+      }),
+      status: 200,
+    );
+  }
+
   // ---- guards -------------------------------------------------------------
 
   Future<Response> _guarded(
@@ -316,6 +471,23 @@ class LainTtmlApi {
     }
     if (!store.ready) {
       return failure(503, 'index is not ready');
+    }
+    return body(request);
+  }
+
+  Future<Response> _adminGuarded(
+    Request request,
+    Future<Response> Function(Request request) body,
+  ) async {
+    final authFailure = _checkAuth(request);
+    if (authFailure != null) {
+      return authFailure;
+    }
+    final retryAfter = limiter.check(clientAddress(request));
+    if (retryAfter != null) {
+      return failure(429, 'rate limited').change(
+        headers: {'Retry-After': '$retryAfter'},
+      );
     }
     return body(request);
   }

@@ -6,6 +6,25 @@ import 'package:lain_ttml_api/model/lyric_entry.dart';
 import 'package:lain_ttml_api/service/index_store.dart';
 import 'package:path/path.dart' as p;
 
+/// A config pointed at temporary dirs, for tests that need directories.
+AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
+  port: 0,
+  bundledIndexPath: p.join(dir.path, 'amll-index.json.gz'),
+  indexUrl: indexUrl ?? 'http://127.0.0.1:1/never.gz',
+  cacheDir: p.join(dir.path, 'cache'),
+  rawBase: 'https://example.invalid/amll',
+  mirrorPrefix: '',
+  githubToken: '',
+  username: '',
+  password: '',
+  publicBaseUrl: '',
+  rateLimitPerMinute: 120,
+  ttmlCacheTtl: const Duration(hours: 1),
+  indexRefreshInterval: const Duration(hours: 6),
+  amllDbZipUrl: 'https://example.invalid/amll-db.zip',
+  adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
+);
+
 /// Builds a store from fixture entries, using a temporary directory as the
 /// bundled index so the real data file is never needed in tests.
 Future<IndexStore> storeWith(List<LyricEntry> entries) async {
@@ -35,6 +54,8 @@ Future<IndexStore> storeWith(List<LyricEntry> entries) async {
     rateLimitPerMinute: 120,
     ttmlCacheTtl: const Duration(hours: 1),
     indexRefreshInterval: const Duration(hours: 6),
+    amllDbZipUrl: 'https://example.invalid/amll-db.zip',
+    adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
   );
   final store = IndexStore(config: config, autoRefresh: false);
   await store.start();

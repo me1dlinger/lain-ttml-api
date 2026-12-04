@@ -20,6 +20,8 @@ class AppConfig {
     required this.rateLimitPerMinute,
     required this.ttmlCacheTtl,
     required this.indexRefreshInterval,
+    required this.amllDbZipUrl,
+    required this.adminSettingsPath,
   });
 
   factory AppConfig.fromEnv([Map<String, String>? environment]) {
@@ -34,6 +36,7 @@ class AppConfig {
       return int.tryParse(raw ?? '') ?? fallback;
     }
 
+    final cacheDir = read('CACHE_DIR', 'cache');
     return AppConfig(
       port: readInt('PORT', 8383),
       bundledIndexPath: read('BUNDLED_INDEX', 'data/amll-index.json.gz'),
@@ -41,7 +44,7 @@ class AppConfig {
         'INDEX_URL',
         'https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz',
       ),
-      cacheDir: read('CACHE_DIR', 'cache'),
+      cacheDir: cacheDir,
       rawBase: read(
         'AMLL_RAW_BASE',
         'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main',
@@ -57,6 +60,14 @@ class AppConfig {
       rateLimitPerMinute: readInt('RATE_LIMIT_PER_MINUTE', 120),
       ttmlCacheTtl: Duration(hours: readInt('TTML_CACHE_TTL_HOURS', 168)),
       indexRefreshInterval: Duration(hours: readInt('INDEX_REFRESH_HOURS', 6)),
+      amllDbZipUrl: read(
+        'AMLL_DB_ZIP_URL',
+        'https://codeload.github.com/amll-dev/amll-ttml-db/zip/refs/heads/main',
+      ),
+      adminSettingsPath: read(
+        'ADMIN_SETTINGS',
+        '$cacheDir/admin-settings.json',
+      ),
     );
   }
 
@@ -92,6 +103,12 @@ class AppConfig {
   final int rateLimitPerMinute;
   final Duration ttmlCacheTtl;
   final Duration indexRefreshInterval;
+
+  /// Where a full index rebuild downloads AMLL TTML DB from (~300MB zip).
+  final String amllDbZipUrl;
+
+  /// Where the admin page's settings (auto refresh schedule) are persisted.
+  final String adminSettingsPath;
 
   bool get authEnabled => username.isNotEmpty || password.isNotEmpty;
 }

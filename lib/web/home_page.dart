@@ -65,7 +65,7 @@ String renderHomePage({
   <p class="sub">
     数据来源 <a href="https://github.com/amll-dev/amll-ttml-db">AMLL TTML DB</a> ·
     索引 <span class="mono">$indexEntries</span> 条 · 状态 <span class="mono">$indexState</span>
-    · 接口文档 <a href="/docs">/docs</a>
+    · 接口文档 <a href="/docs">/docs</a> · <a href="/admin">索引管理</a>
   </p>
   <form id="form">
     <input id="q" placeholder="歌名 / 艺人 / 任意关键词" autocomplete="off">

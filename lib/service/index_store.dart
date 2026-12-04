@@ -130,6 +130,19 @@ class IndexStore {
     }
   }
 
+  /// Replaces the index with [bytes] (gzip or plain JSON) and optionally
+  /// persists the snapshot, which is how a refresh from the admin page or the
+  /// scheduler lands. Returns the number of entries applied.
+  Future<int> applyBytes(List<int> bytes, {File? persistTo}) async {
+    await _apply(bytes);
+    if (persistTo != null) {
+      await persistTo.parent.create(recursive: true);
+      await persistTo.writeAsBytes(bytes, flush: true);
+    }
+    state = 'updated';
+    return _entries.length;
+  }
+
   Future<void> _apply(List<int> bytes) async {
     final decoded = bytes.length >= 2 && bytes[0] == 0x1f && bytes[1] == 0x8b
         ? gzip.decode(bytes)

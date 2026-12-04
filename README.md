@@ -83,6 +83,19 @@ dart run bin/lain_ttml_api.dart
 
 打开 <http://127.0.0.1:8383/> 即可搜索。
 
+### 索引管理页面
+
+打开 <http://127.0.0.1:8383/admin>：
+
+- **更新预构建索引**：下载本仓库 `index-latest` Release 资产（几秒）；
+- **全量重建（AMLL DB）**：下载 AMLL TTML DB（约 300MB）在本机解析元数据重建
+  （需要 `unzip`，Docker 镜像已自带）；
+- **定时更新**：勾选后按「间隔 N 小时」在后台自动执行，选择数据源（快 / 慢），
+  设置持久化在 `CACHE_DIR/admin-settings.json`。
+
+页面与接口共用同一套 token（若启用了鉴权）与限流。任务状态也可以从
+`/api/admin/index/status` 或 `/health` 的 `job` 字段读取。
+
 ### 自建索引（可选）
 
 仓库已内置一份索引快照；需要更新或离线重建时：
@@ -111,6 +124,10 @@ dart run tool/build_index.dart \
 | `GET /api/resolve` | 解析：同样参数，返回最佳匹配 + 候选，附 TTML 地址 |
 | `GET /api/lyric/{source}/{id}` | 取 TTML（JSON 信封，带条目标识与缓存标记） |
 | `GET /api/ttml/{source}/{id}` | 取 TTML 原文（`application/ttml+xml`） |
+| `GET /admin` | 索引管理页面：立即更新 / 全量重建 / 定时任务 |
+| `GET/PUT /api/admin/settings` | 读取 / 修改自动更新计划 |
+| `POST /api/admin/index/refresh` | 立即刷新索引（`source=release` 或 `amll-db`） |
+| `GET /api/admin/index/status` | 索引、任务、计划的状态 |
 
 `source` 取 `ncm`（网易云）、`qq`、`am`（Apple Music）、`spotify`。
 
@@ -170,6 +187,8 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 | `TTML_CACHE_TTL_HOURS` | TTML 缓存有效期（小时） | `168` |
 | `AMLL_RAW_BASE` | AMLL TTML DB raw 地址 | `https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main` |
 | `AMLL_MIRROR_PREFIX` | 镜像前缀，拼在完整上游 URL 前（如 `https://ghproxy.net/`） | 空 |
+| `AMLL_DB_ZIP_URL` | 全量重建时下载 AMLL TTML DB 的 zip 地址 | codeload `main` |
+| `ADMIN_SETTINGS` | 管理页面设置的持久化路径 | `CACHE_DIR/admin-settings.json` |
 | `GITHUB_TOKEN` | 访问 raw / 索引时可选携带 | 空 |
 | `HTTPS_PROXY` / `HTTP_PROXY` | 访问上游时使用的代理 | 空 |
 | `RATE_LIMIT_PER_MINUTE` | 每 IP 每分钟 API 请求上限 | `120` |
