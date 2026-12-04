@@ -15,10 +15,15 @@ class IndexScheduler {
   final AdminSettingsStore settingsStore;
 
   Timer? _timer;
+  DateTime? _nextRunAt;
+
+  /// When the next automatic refresh is due, or null when disabled.
+  DateTime? get nextRunAt => _nextRunAt;
 
   void reschedule() {
     _timer?.cancel();
     _timer = null;
+    _nextRunAt = null;
     final settings = settingsStore.settings;
     if (!settings.autoRefresh) {
       return;
@@ -30,7 +35,9 @@ class IndexScheduler {
       // Do not hammer the network at startup: give the server a little room.
       next = now.add(const Duration(seconds: 30));
     }
+    _nextRunAt = next;
     _timer = Timer(next.difference(now), () async {
+      _nextRunAt = null;
       try {
         await updater.refresh();
       } catch (_) {
@@ -43,5 +50,6 @@ class IndexScheduler {
   void dispose() {
     _timer?.cancel();
     _timer = null;
+    _nextRunAt = null;
   }
 }

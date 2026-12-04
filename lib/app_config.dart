@@ -22,7 +22,15 @@ class AppConfig {
     required this.indexRefreshInterval,
     required this.amllDbZipUrl,
     required this.adminSettingsPath,
+    this.adminKey = defaultAdminKey,
   });
+
+  /// The key that opens `/admin` and the `/api/admin/*` endpoints.
+  ///
+  /// It is intentionally a fixed default so a fresh deployment has a working
+  /// admin console (the page is local-first, and the key is only useful to
+  /// someone who can reach the service). Set `ADMIN_KEY` to change it.
+  static const defaultAdminKey = 'lain-ttml-admin';
 
   factory AppConfig.fromEnv([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
@@ -68,6 +76,7 @@ class AppConfig {
         'ADMIN_SETTINGS',
         '$cacheDir/admin-settings.json',
       ),
+      adminKey: read('ADMIN_KEY', defaultAdminKey),
     );
   }
 
@@ -110,5 +119,11 @@ class AppConfig {
   /// Where the admin page's settings (auto refresh schedule) are persisted.
   final String adminSettingsPath;
 
+  /// Key required by `/admin` and `/api/admin/*`. Defaults to
+  /// [defaultAdminKey]; set `ADMIN_KEY` to change it.
+  final String adminKey;
+
   bool get authEnabled => username.isNotEmpty || password.isNotEmpty;
+
+  bool get adminKeyIsDefault => adminKey == defaultAdminKey;
 }

@@ -6,6 +6,9 @@ import 'package:lain_ttml_api/model/lyric_entry.dart';
 import 'package:lain_ttml_api/service/index_store.dart';
 import 'package:path/path.dart' as p;
 
+/// The admin key used by every test that needs the console.
+const testAdminKey = 'test-admin-key';
+
 /// A config pointed at temporary dirs, for tests that need directories.
 AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
   port: 0,
@@ -23,6 +26,7 @@ AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
   indexRefreshInterval: const Duration(hours: 6),
   amllDbZipUrl: 'https://example.invalid/amll-db.zip',
   adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
+  adminKey: testAdminKey,
 );
 
 /// Builds a store from fixture entries, using a temporary directory as the
@@ -56,6 +60,7 @@ Future<IndexStore> storeWith(List<LyricEntry> entries) async {
     indexRefreshInterval: const Duration(hours: 6),
     amllDbZipUrl: 'https://example.invalid/amll-db.zip',
     adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
+    adminKey: testAdminKey,
   );
   final store = IndexStore(config: config, autoRefresh: false);
   await store.start();

@@ -23,6 +23,11 @@ Future<void> main(List<String> arguments) async {
   if (api.auth.enabled) {
     stdout.writeln('token auth: enabled');
   }
+  if (config.adminKeyIsDefault) {
+    stdout.writeln(
+      'admin key: default (set ADMIN_KEY to change; /admin is key-gated)',
+    );
+  }
 
   Future<void> shutdown() async {
     await server.close(force: true);

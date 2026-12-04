@@ -34,6 +34,15 @@ class IndexStore {
   String? sourceCommit;
   String? error;
   String state = 'starting';
+
+  /// Where the currently applied snapshot came from, when it came from disk.
+  String? loadedFrom;
+
+  /// When the current snapshot was applied.
+  DateTime? loadedAt;
+
+  /// Size of the applied snapshot, in bytes.
+  int? snapshotBytes;
   Future<void>? _refreshInFlight;
   Timer? _timer;
 
@@ -79,8 +88,12 @@ class IndexStore {
         continue;
       }
       try {
-        await _apply(await file.readAsBytes());
+        final bytes = await file.readAsBytes();
+        await _apply(bytes);
         state = 'local:${file.path}';
+        loadedFrom = file.path;
+        loadedAt = DateTime.now();
+        snapshotBytes = bytes.length;
         return;
       } catch (e) {
         error = 'local index ${file.path}: $e';
@@ -115,6 +128,9 @@ class IndexStore {
         throw StateError('index answered ${response.statusCode}');
       }
       await _apply(response.bodyBytes);
+      loadedFrom = 'remote:${config.indexUrl}';
+      loadedAt = DateTime.now();
+      snapshotBytes = response.bodyBytes.length;
       final cacheFile = File(p.join(config.cacheDir, 'amll-index.json.gz'));
       await cacheFile.parent.create(recursive: true);
       await cacheFile.writeAsBytes(response.bodyBytes, flush: true);
@@ -138,7 +154,12 @@ class IndexStore {
     if (persistTo != null) {
       await persistTo.parent.create(recursive: true);
       await persistTo.writeAsBytes(bytes, flush: true);
+      loadedFrom = persistTo.path;
+    } else {
+      loadedFrom = 'memory';
     }
+    loadedAt = DateTime.now();
+    snapshotBytes = bytes.length;
     state = 'updated';
     return _entries.length;
   }

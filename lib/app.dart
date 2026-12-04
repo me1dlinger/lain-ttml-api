@@ -8,6 +8,7 @@ import 'package:shelf_router/shelf_router.dart';
 import 'app_config.dart';
 import 'model/source.dart';
 import 'router/response.dart';
+import 'service/admin_auth.dart';
 import 'service/admin_settings.dart';
 import 'service/index_scheduler.dart';
 import 'service/index_store.dart';
@@ -17,7 +18,10 @@ import 'service/search_service.dart';
 import 'service/token_auth.dart';
 import 'service/ttml_service.dart';
 import 'web/admin_page.dart';
+import 'web/common_js.dart';
+import 'web/docs_page.dart';
 import 'web/home_page.dart';
+import 'web/theme.dart';
 
 /// The HTTP application: index + search + TTML delivery.
 class LainTtmlApi {
@@ -30,6 +34,8 @@ class LainTtmlApi {
     this.limiter,
     this.settingsStore,
     this.updater,
+    this.adminAuth,
+    this.loginLimiter,
   );
 
   factory LainTtmlApi({
@@ -40,10 +46,13 @@ class LainTtmlApi {
     RateLimiter? limiter,
     AdminSettingsStore? settingsStore,
     IndexUpdater? updater,
+    AdminAuth? adminAuth,
+    RateLimiter? loginLimiter,
   }) {
     final indexStore = store ?? IndexStore(config: config);
     final adminSettings =
-        settingsStore ?? AdminSettingsStore(file: File(config.adminSettingsPath));
+        settingsStore ??
+        AdminSettingsStore(file: File(config.adminSettingsPath));
     return LainTtmlApi._(
       config,
       indexStore,
@@ -63,6 +72,8 @@ class LainTtmlApi {
             store: indexStore,
             settingsStore: adminSettings,
           ),
+      adminAuth ?? AdminAuth(key: config.adminKey),
+      loginLimiter ?? RateLimiter(limit: 10),
     );
   }
 
@@ -74,6 +85,8 @@ class LainTtmlApi {
   final RateLimiter limiter;
   final AdminSettingsStore settingsStore;
   final IndexUpdater updater;
+  final AdminAuth adminAuth;
+  final RateLimiter loginLimiter;
 
   IndexScheduler? _scheduler;
 
@@ -93,11 +106,41 @@ class LainTtmlApi {
 
   Handler get handler {
     final router = Router()
+      ..get('/assets/app.css', (Request request) => _asset(appCss, 'text/css'))
+      ..get(
+        '/assets/app.js',
+        (Request request) => _asset(appJs, 'application/javascript'),
+      )
+      ..get(
+        '/assets/home.js',
+        (Request request) => _asset(homeJs, 'application/javascript'),
+      )
+      ..get(
+        '/assets/admin.js',
+        (Request request) => _asset(adminJs, 'application/javascript'),
+      )
+      ..get(
+        '/assets/docs.js',
+        (Request request) => _asset(docsJs, 'application/javascript'),
+      )
+      ..get(
+        '/assets/favicon.svg',
+        (Request request) => Response.ok(
+          faviconSvg,
+          headers: {
+            'Content-Type': 'image/svg+xml; charset=utf-8',
+            'Cache-Control': 'public, max-age=86400',
+          },
+        ),
+      )
       ..get('/', _homePage)
       ..get('/admin', _adminPage)
       ..get('/docs', _docsPage)
       ..get('/health', _health)
       ..get('/api/stats', (Request request) => _guarded(request, _stats))
+      ..post('/api/admin/login', _adminLogin)
+      ..post('/api/admin/logout', _adminLogout)
+      ..get('/api/admin/session', _adminSession)
       ..get(
         '/api/admin/settings',
         (Request request) => _adminGuarded(request, _adminGetSettings),
@@ -134,33 +177,47 @@ class LainTtmlApi {
 
   // ---- pages ---------------------------------------------------------------
 
+  Response _html(String html) => Response.ok(
+    html,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Access-Control-Allow-Origin': '*',
+    },
+  );
+
+  Response _asset(String body, String mime) => Response.ok(
+    body,
+    headers: {
+      'Content-Type': '$mime; charset=utf-8',
+      'Cache-Control': 'public, max-age=60',
+      'Access-Control-Allow-Origin': '*',
+    },
+  );
+
   Response _homePage(Request request) {
-    final html = renderHomePage(
-      authEnabled: auth.enabled,
-      indexState: store.state,
-      indexEntries: store.length,
-    );
-    return Response.ok(
-      html,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Access-Control-Allow-Origin': '*',
-      },
+    return _html(
+      renderHomePage(
+        authEnabled: auth.enabled,
+        indexState: store.state,
+        indexEntries: store.length,
+        sourceCounts: store.sourceCounts,
+        indexBuiltAt: store.builtAt?.toIso8601String(),
+        indexError: store.error,
+      ),
     );
   }
 
   Response _adminPage(Request request) {
-    final html = renderAdminPage(
-      authEnabled: auth.enabled,
-      indexState: store.state,
-      indexEntries: store.length,
-    );
-    return Response.ok(
-      html,
-      headers: {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Access-Control-Allow-Origin': '*',
-      },
+    final authenticated = adminAuth.isAuthenticated(request);
+    return _html(
+      renderAdminPage(
+        authenticated: authenticated,
+        adminKeyIsDefault: config.adminKeyIsDefault,
+        apiAuthEnabled: auth.enabled,
+        indexState: store.state,
+        indexEntries: store.length,
+      ),
     );
   }
 
@@ -172,9 +229,22 @@ class LainTtmlApi {
         headers: {'Content-Type': 'text/plain; charset=utf-8'},
       );
     }
-    return Response.ok(
-      file.readAsStringSync(),
-      headers: {'Content-Type': 'text/markdown; charset=utf-8'},
+    final markdown = file.readAsStringSync();
+    if (param(request, 'raw') == '1') {
+      return Response.ok(
+        markdown,
+        headers: {
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Cache-Control': 'no-cache',
+        },
+      );
+    }
+    return _html(
+      renderDocsPage(
+        markdown: markdown,
+        version: '1.0.0',
+        indexEntries: store.length,
+      ),
     );
   }
 
@@ -198,6 +268,9 @@ class LainTtmlApi {
     'builtAt': store.builtAt?.toIso8601String(),
     'sourceCommit': store.sourceCommit,
     'state': store.state,
+    'loadedFrom': store.loadedFrom,
+    'loadedAt': store.loadedAt?.toIso8601String(),
+    'snapshotBytes': store.snapshotBytes,
     if (store.error != null) 'error': store.error,
     'refreshMinutes': config.indexRefreshInterval.inMinutes,
   };
@@ -229,12 +302,8 @@ class LainTtmlApi {
     final artist = param(request, 'artist');
     final album = param(request, 'album');
     final source = param(request, 'source');
-    final sourceId =
-        param(request, 'sourceId') ?? param(request, 'source_id');
-    if (query == null &&
-        title == null &&
-        artist == null &&
-        sourceId == null) {
+    final sourceId = param(request, 'sourceId') ?? param(request, 'source_id');
+    if (query == null && title == null && artist == null && sourceId == null) {
       return failure(400, 'missing q / title / artist / sourceId');
     }
     if (source != null && !isAmllSource(source)) {
@@ -275,8 +344,7 @@ class LainTtmlApi {
     final artist = param(request, 'artist');
     final album = param(request, 'album');
     final source = param(request, 'source');
-    final sourceId =
-        param(request, 'sourceId') ?? param(request, 'source_id');
+    final sourceId = param(request, 'sourceId') ?? param(request, 'source_id');
     if (source != null && !isAmllSource(source)) {
       return failure(400, 'unknown source "$source"');
     }
@@ -336,9 +404,10 @@ class LainTtmlApi {
     }
     final retryAfter = limiter.check(clientAddress(request));
     if (retryAfter != null) {
-      return failure(429, 'rate limited').change(
-        headers: {'Retry-After': '$retryAfter'},
-      );
+      return failure(
+        429,
+        'rate limited',
+      ).change(headers: {'Retry-After': '$retryAfter'});
     }
     if (!store.ready) {
       return failure(503, 'index is not ready');
@@ -362,15 +431,60 @@ class LainTtmlApi {
 
   // ---- admin --------------------------------------------------------------
 
-  Future<Response> _adminGetSettings(Request request) async {
+  Future<Response> _adminLogin(Request request) async {
+    final retryAfter = loginLimiter.check(clientAddress(request));
+    if (retryAfter != null) {
+      return failure(
+        429,
+        'too many login attempts',
+      ).change(headers: {'Retry-After': '$retryAfter'});
+    }
+    String? key;
+    try {
+      final raw = jsonDecode(await request.readAsString());
+      if (raw is Map) {
+        key = raw['key']?.toString();
+      }
+    } catch (_) {
+      return failure(400, 'body must be JSON');
+    }
+    if (key == null || key.trim().isEmpty) {
+      return failure(400, 'key is required');
+    }
+    if (!adminAuth.verifyKey(key.trim())) {
+      return failure(401, 'invalid admin key');
+    }
+    final session = adminAuth.issueSession();
+    final expiry = adminAuth.sessionExpiry(session);
     return jsonResponse(
       envelope({
-        'settings': settingsStore.settings.toJson(),
-        'job': updater.job.toJson(),
-        'index': _indexInfo(),
+        'authenticated': true,
+        if (expiry != null) 'expiresAt': expiry.toIso8601String(),
+      }),
+      status: 200,
+    ).change(headers: {'Set-Cookie': adminAuth.setCookie(request, session)});
+  }
+
+  Future<Response> _adminLogout(Request request) async {
+    return jsonResponse(
+      envelope({'authenticated': false}),
+      status: 200,
+    ).change(headers: {'Set-Cookie': adminAuth.clearCookie()});
+  }
+
+  Future<Response> _adminSession(Request request) async {
+    final expiry = adminAuth.sessionExpiryFromRequest(request);
+    return jsonResponse(
+      envelope({
+        'authenticated': expiry != null,
+        if (expiry != null) 'expiresAt': expiry.toIso8601String(),
       }),
       status: 200,
     );
+  }
+
+  Future<Response> _adminGetSettings(Request request) async {
+    return jsonResponse(envelope(await _adminStatusBody()), status: 200);
   }
 
   Future<Response> _adminPutSettings(Request request) async {
@@ -410,14 +524,7 @@ class LainTtmlApi {
     }
     await settingsStore.save();
     _scheduler?.reschedule();
-    return jsonResponse(
-      envelope({
-        'settings': settings.toJson(),
-        'job': updater.job.toJson(),
-        'index': _indexInfo(),
-      }),
-      status: 200,
-    );
+    return jsonResponse(envelope(await _adminStatusBody()), status: 200);
   }
 
   Future<Response> _adminRefresh(Request request) async {
@@ -443,14 +550,67 @@ class LainTtmlApi {
   }
 
   Future<Response> _adminStatus(Request request) async {
-    return jsonResponse(
-      envelope({
-        'settings': settingsStore.settings.toJson(),
-        'job': updater.job.toJson(),
-        'index': _indexInfo(),
-      }),
-      status: 200,
-    );
+    return jsonResponse(envelope(await _adminStatusBody()), status: 200);
+  }
+
+  /// Everything the admin dashboard shows. Kept in one place so the page and
+  /// any script call the same status shape.
+  Future<Map<String, Object?>> _adminStatusBody() async {
+    final cache = await ttml.cacheStats();
+    final settings = settingsStore.settings;
+    final now = DateTime.now();
+    return {
+      'settings': settings.toJson(),
+      'job': updater.job.toJson(),
+      'index': _indexInfo(),
+      'server': {
+        'service': 'lain-ttml-api',
+        'version': '1.0.0',
+        'startedAt': _startedAt.toIso8601String(),
+        'now': now.toIso8601String(),
+        'uptimeSeconds': now.difference(_startedAt).inSeconds,
+        'port': config.port,
+        'authEnabled': auth.enabled,
+        'adminKeyIsDefault': config.adminKeyIsDefault,
+        'publicBaseUrl': config.publicBaseUrl.isEmpty
+            ? null
+            : config.publicBaseUrl,
+        'rateLimitPerMinute': config.rateLimitPerMinute,
+        'ttmlCacheTtlHours': config.ttmlCacheTtl.inHours,
+        'rawBase': config.rawBase,
+        'mirrorPrefix': config.mirrorPrefix,
+        'platform': Platform.operatingSystem,
+        'dartVersion': Platform.version.split(' ').first,
+        'cacheDir': config.cacheDir,
+      },
+      'cache': {
+        'ttmlFiles': cache.files,
+        'ttmlBytes': cache.bytes,
+        'bySource': cache.bySource,
+        'memoryEntries': cache.memoryEntries,
+        'cacheDir': config.cacheDir,
+        'indexBytes': store.snapshotBytes,
+      },
+      'schedule': {
+        'enabled': settings.autoRefresh,
+        'autoRefresh': settings.autoRefresh,
+        'intervalHours': settings.intervalHours,
+        'source': settings.source,
+        'nextRunAt': _scheduler?.nextRunAt?.toIso8601String(),
+        'lastRunAt': settings.lastRunAt?.toIso8601String(),
+        'lastSource': settings.lastSource,
+        'lastResult': settings.lastResult,
+        'lastEntries': settings.lastEntries,
+      },
+      'sources': [
+        for (final source in amllSources)
+          {
+            'id': source,
+            'label': amllSourceLabel(source),
+            'entries': store.sourceCounts[source] ?? 0,
+          },
+      ],
+    };
   }
 
   // ---- guards -------------------------------------------------------------
@@ -465,9 +625,10 @@ class LainTtmlApi {
     }
     final retryAfter = limiter.check(clientAddress(request));
     if (retryAfter != null) {
-      return failure(429, 'rate limited').change(
-        headers: {'Retry-After': '$retryAfter'},
-      );
+      return failure(
+        429,
+        'rate limited',
+      ).change(headers: {'Retry-After': '$retryAfter'});
     }
     if (!store.ready) {
       return failure(503, 'index is not ready');
@@ -479,15 +640,15 @@ class LainTtmlApi {
     Request request,
     Future<Response> Function(Request request) body,
   ) async {
-    final authFailure = _checkAuth(request);
-    if (authFailure != null) {
-      return authFailure;
+    if (!adminAuth.isAuthenticated(request)) {
+      return failure(401, 'admin authentication required');
     }
     final retryAfter = limiter.check(clientAddress(request));
     if (retryAfter != null) {
-      return failure(429, 'rate limited').change(
-        headers: {'Retry-After': '$retryAfter'},
-      );
+      return failure(
+        429,
+        'rate limited',
+      ).change(headers: {'Retry-After': '$retryAfter'});
     }
     return body(request);
   }
@@ -530,7 +691,7 @@ class LainTtmlApi {
         headers: {
           ...response.headers,
           'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, OPTIONS',
+          'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
           'Access-Control-Allow-Headers': '*',
         },
       );

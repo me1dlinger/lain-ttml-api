@@ -25,7 +25,9 @@ GitHub 既慢又容易被限流。本服务把它拆成两步：**一个很小�
   一个音源的 ID 可以命中另一个音源下收录的同一首歌。
 - **统一响应**：沿用 `ncm-comment-api` 的 `{ code, msg, body }` 信封。
 - **可选鉴权与限流**：与评论服务同一套 token 方案，另有按 IP 的固定窗口限流。
-- **自带页面**：`/` 提供搜索、预览、下载，移动端可用；`/docs` 返回接口文档。
+- **自带页面**：`/` 提供搜索、TTML 可视化预览（逐词时间轴 / 原文切换）、
+  一键复制与下载；`/docs` 可在渲染视图与 Markdown 原文之间切换；`/admin` 是带
+  管理密钥的索引控制台。页面使用系统字体与 Apple 风格设计语言，无外部前端依赖。
 - **索引自动刷新**：`sync-index` workflow 每周从 AMLL TTML DB 重建索引并发布。
 
 ## 架构
@@ -46,6 +48,7 @@ GitHub 既慢又容易被限流。本服务把它拆成两步：**一个很小�
 ```sh
 docker run -d --name lain-ttml-api \
   -p 8383:8383 \
+  -e ADMIN_KEY=lain-ttml-admin \
   -v "$PWD/lain-ttml-cache:/app/cache" \
   --restart unless-stopped \
   ghcr.io/meidlinger/lain-ttml-api:latest
@@ -64,6 +67,7 @@ services:
       - "8383:8383"
     environment:
       PORT: 8383
+      ADMIN_KEY: lain-ttml-admin
       RATE_LIMIT_PER_MINUTE: 120
       API_USERNAME: ""
       API_PASSWORD: ""
@@ -83,18 +87,37 @@ dart run bin/lain_ttml_api.dart
 
 打开 <http://127.0.0.1:8383/> 即可搜索。
 
+### 搜索与预览
+
+打开 <http://127.0.0.1:8383/>：
+
+- 按歌名 / 艺人 / 专辑 / 任意关键词搜索，也可以粘贴音源 ID 精确命中；
+- 结果卡片显示音源、匹配原因、所有可用音源 ID，支持分页加载；
+- 「预览歌词」会拉取 TTML 并渲染真实的逐词时间轴：可播放、拖动进度、点击任意
+  行跳转，支持原文 / 可视化切换、复制全文、下载 `.ttml`；
+- Token 输入（启用鉴权时）保存在浏览器 localStorage。
+
 ### 索引管理页面
 
-打开 <http://127.0.0.1:8383/admin>：
+打开 <http://127.0.0.1:8383/admin>。页面默认需要一个**管理密钥**：
 
-- **更新预构建索引**：下载本仓库 `index-latest` Release 资产（几秒）；
+- `ADMIN_KEY` 环境变量配置，未配置时使用默认值 **`lain-ttml-admin`**；
+- 验证成功后写入 12 小时有效的 HttpOnly + SameSite=Strict 会话 Cookie；
+- 脚本可以改用请求头 `X-Admin-Key: <ADMIN_KEY>` 调用 `/api/admin/*`。
+
+控制台提供：
+
+- **概览**：索引条目、音源覆盖、运行时长、TTML 缓存文件与占用；
+- **索引快照**：构建时间、AMLL DB commit、快照大小、载入位置与时间、刷新周期；
+- **服务与时间**：启动时间、服务时间、版本、端口、鉴权、限流、上游与镜像、TTML TTL；
+- **音源分布**与缓存明细；
+- **立即更新**：下载本仓库 `index-latest` Release 资产（几秒）；
 - **全量重建（AMLL DB）**：下载 AMLL TTML DB（约 300MB）在本机解析元数据重建
   （需要 `unzip`，Docker 镜像已自带）；
 - **定时更新**：勾选后按「间隔 N 小时」在后台自动执行，选择数据源（快 / 慢），
-  设置持久化在 `CACHE_DIR/admin-settings.json`。
+  显示下次运行时间，设置持久化在 `CACHE_DIR/admin-settings.json`。
 
-页面与接口共用同一套 token（若启用了鉴权）与限流。任务状态也可以从
-`/api/admin/index/status` 或 `/health` 的 `job` 字段读取。
+任务状态也可以从 `/api/admin/index/status` 或 `/health` 的 `job` 字段读取。
 
 ### 自建索引（可选）
 
@@ -116,18 +139,22 @@ dart run tool/build_index.dart \
 
 | 接口 | 说明 |
 | --- | --- |
-| `GET /` | 搜索页面（浏览器用） |
-| `GET /docs` | 接口文档（Markdown） |
+| `GET /` | 搜索页面（浏览器用），支持预览 / 复制 / 下载 |
+| `GET /docs` | 接口文档页面（渲染 / Markdown 切换） |
+| `GET /docs?raw=1` | 接口文档原始 Markdown |
 | `GET /health` | 健康检查 + 索引状态 |
 | `GET /api/stats` | 服务信息、索引与缓存配置 |
 | `GET /api/search` | 搜索：`q` / `title` / `artist` / `album` / `source` / `sourceId` / `limit` / `offset` |
 | `GET /api/resolve` | 解析：同样参数，返回最佳匹配 + 候选，附 TTML 地址 |
 | `GET /api/lyric/{source}/{id}` | 取 TTML（JSON 信封，带条目标识与缓存标记） |
 | `GET /api/ttml/{source}/{id}` | 取 TTML 原文（`application/ttml+xml`） |
-| `GET /admin` | 索引管理页面：立即更新 / 全量重建 / 定时任务 |
-| `GET/PUT /api/admin/settings` | 读取 / 修改自动更新计划 |
+| `GET /admin` | 索引管理页面（需管理密钥）：立即更新 / 全量重建 / 定时任务 |
+| `POST /api/admin/login` | 用管理密钥换取会话 Cookie |
+| `POST /api/admin/logout` | 清除管理会话 |
+| `GET /api/admin/session` | 当前管理会话状态 |
+| `GET/PUT /api/admin/settings` | 读取 / 修改自动更新计划（需管理会话或 `X-Admin-Key`） |
 | `POST /api/admin/index/refresh` | 立即刷新索引（`source=release` 或 `amll-db`） |
-| `GET /api/admin/index/status` | 索引、任务、计划的状态 |
+| `GET /api/admin/index/status` | 索引、服务、缓存、任务与计划的完整状态 |
 
 `source` 取 `ncm`（网易云）、`qq`、`am`（Apple Music）、`spotify`。
 
@@ -188,6 +215,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 | `AMLL_RAW_BASE` | AMLL TTML DB raw 地址 | `https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main` |
 | `AMLL_MIRROR_PREFIX` | 镜像前缀，拼在完整上游 URL 前（如 `https://ghproxy.net/`） | 空 |
 | `AMLL_DB_ZIP_URL` | 全量重建时下载 AMLL TTML DB 的 zip 地址 | codeload `main` |
+| `ADMIN_KEY` | `/admin` 与 `/api/admin/*` 的管理密钥 | `lain-ttml-admin` |
 | `ADMIN_SETTINGS` | 管理页面设置的持久化路径 | `CACHE_DIR/admin-settings.json` |
 | `GITHUB_TOKEN` | 访问 raw / 索引时可选携带 | 空 |
 | `HTTPS_PROXY` / `HTTP_PROXY` | 访问上游时使用的代理 | 空 |
@@ -206,6 +234,9 @@ token = sha256(username + password + 调用时使用的 base url)
 `token` 可作为查询参数（`?token=`），也可作为 `Authorization: Bearer <token>`。
 若配置了 `PUBLIC_BASE_URL`，客户端应用它计算；否则用实际请求的 origin
 （LAN 与公网地址会自动各算一份）。
+
+管理接口使用独立的 `ADMIN_KEY`，不与上面的 API token 共用；浏览器验证后会
+使用 12 小时会话，命令行可直接发送 `X-Admin-Key`。
 
 ## 索引更新
 

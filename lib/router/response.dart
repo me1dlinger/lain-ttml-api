@@ -3,7 +3,6 @@ import 'dart:io' show HttpConnectionInfo;
 
 import 'package:shelf/shelf.dart';
 
-
 /// The envelope every JSON endpoint answers in, the same shape the
 /// `ncm-comment-api` uses: `{"code":200,"msg":"success","body":...}`. Failures
 /// use the same envelope so a client has one thing to parse.
@@ -16,7 +15,7 @@ Map<String, dynamic> envelope(
 const Map<String, String> apiHeaders = {
   'Content-Type': 'application/json; charset=utf-8',
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
   'Access-Control-Allow-Headers': '*',
   'x-powered-by': 'lain-ttml-api server',
 };
@@ -24,8 +23,10 @@ const Map<String, String> apiHeaders = {
 Response jsonResponse(Map<String, dynamic> payload, {required int status}) =>
     Response(status, body: jsonEncode(payload), headers: apiHeaders);
 
-Response failure(int status, String msg, {Object? body}) =>
-    jsonResponse(envelope(body, code: status, msg: msg), status: status);
+Response failure(int status, String msg, {Object? body}) => jsonResponse(
+  envelope(body, code: status, msg: msg),
+  status: status,
+);
 
 /// Reads one query parameter, trimmed; empty counts as absent.
 String? param(Request request, String name) {

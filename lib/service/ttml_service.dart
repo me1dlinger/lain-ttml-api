@@ -29,6 +29,28 @@ class TtmlPayload {
   final String path;
 }
 
+/// What the TTML cache currently holds, shown on the admin page.
+class TtmlCacheStats {
+  const TtmlCacheStats({
+    required this.files,
+    required this.bytes,
+    required this.bySource,
+    required this.memoryEntries,
+  });
+
+  final int files;
+  final int bytes;
+  final Map<String, int> bySource;
+  final int memoryEntries;
+
+  Map<String, Object?> toJson() => {
+    'files': files,
+    'bytes': bytes,
+    'bySource': bySource,
+    'memoryEntries': memoryEntries,
+  };
+}
+
 class TtmlException implements Exception {
   TtmlException(this.status, this.message);
 
@@ -71,6 +93,8 @@ class TtmlService {
 
   final _memory = <String, TtmlPayload>{};
   final _inFlight = <String, Future<TtmlPayload>>{};
+  TtmlCacheStats? _statsCache;
+  DateTime? _statsCachedAt;
 
   static final _idPattern = RegExp(r'^[A-Za-z0-9_.-]{1,80}$');
 
@@ -105,13 +129,11 @@ class TtmlService {
       throw TtmlException(
         404,
         'no TTML for $source/$id in the AMLL index '
-            '(it may not be in the database yet)',
+        '(it may not be in the database yet)',
       );
     }
     final path = entry.ttmlPath;
-    final cacheFile = File(
-      p.join(config.cacheDir, 'ttml', source, '$id.ttml'),
-    );
+    final cacheFile = File(p.join(config.cacheDir, 'ttml', source, '$id.ttml'));
 
     if (!bypassCache) {
       final memory = _memory[path];
@@ -170,6 +192,52 @@ class TtmlService {
     );
     _remember(path, payload);
     return payload;
+  }
+
+  /// Scans the on-disk TTML cache. Called by the admin page, not on the hot
+  /// request path, so a recursive listing is fine. The result is memoised for a
+  /// few seconds because the dashboard polls status regularly.
+  Future<TtmlCacheStats> cacheStats({bool force = false}) async {
+    final now = DateTime.now();
+    final cached = _statsCache;
+    final cachedAt = _statsCachedAt;
+    if (!force &&
+        cached != null &&
+        cachedAt != null &&
+        now.difference(cachedAt) < const Duration(seconds: 5)) {
+      return cached;
+    }
+    final root = Directory(p.join(config.cacheDir, 'ttml'));
+    var files = 0;
+    var bytes = 0;
+    final bySource = <String, int>{};
+    if (await root.exists()) {
+      await for (final entity in root.list(
+        recursive: true,
+        followLinks: false,
+      )) {
+        if (entity is! File || !entity.path.endsWith('.ttml')) {
+          continue;
+        }
+        final segments = p.split(entity.path);
+        final source = segments.length >= 2
+            ? segments[segments.length - 2]
+            : 'unknown';
+        final stat = await entity.stat();
+        files++;
+        bytes += stat.size;
+        bySource[source] = (bySource[source] ?? 0) + 1;
+      }
+    }
+    final stats = TtmlCacheStats(
+      files: files,
+      bytes: bytes,
+      bySource: bySource,
+      memoryEntries: _memory.length,
+    );
+    _statsCache = stats;
+    _statsCachedAt = now;
+    return stats;
   }
 
   void _remember(String path, TtmlPayload payload) {

@@ -4,7 +4,9 @@
 歌词数据来自 AMLL TTML DB（CC0-1.0）；索引由本仓库的 `tool/build_index.dart` 从
 TTML 头部的 `<amll:meta>` 生成。
 
-- 根路径 `/`：搜索页面，浏览器可直接用。
+- 根路径 `/`：搜索页面，支持结果卡片、逐词时间轴预览、复制与下载。
+- `/docs`：文档页面，可在渲染视图与 Markdown 原文之间切换；`/docs?raw=1` 返回原始 Markdown。
+- `/admin`：需要管理密钥的索引控制台。
 - `/api/*`：搜索、解析与歌词获取接口，统一使用 `{ code, msg, body }` 信封。
 
 ---
@@ -18,9 +20,10 @@ TTML 头部的 `<amll:meta>` 生成。
 5. [GET /api/resolve — 解析最佳匹配](#5-get-apiresolve--解析最佳匹配)
 6. [GET /api/lyric/{source}/{id} — 按条目取 TTML](#6-get-apilyricsourceid--按条目取-ttml)
 7. [GET /api/ttml/{source}/{id} — TTML 原文](#7-get-apittmlsourceid--ttml-原文)
-8. [GET /health、GET /api/stats — 状态](#8-get-healthget-apistats--状态)
-9. [字段参考](#9-字段参考)
-10. [错误与排错](#10-错误与排错)
+8. [管理接口（索引 / 定时任务）](#8-管理接口索引--定时任务)
+9. [GET /health、GET /api/stats — 状态](#9-get-healthget-apistats--状态)
+10. [字段参考](#10-字段参考)
+11. [错误与排错](#11-错误与排错)
 
 ---
 
@@ -80,6 +83,24 @@ curl -H 'Authorization: Bearer <token>' 'http://127.0.0.1:8383/api/search?title=
 
 缺少 token 返回 `403 missing token`，错误返回 `403 invalid token`。
 
+### 管理密钥
+
+`/admin` 与 `/api/admin/*` 使用独立的管理密钥，由 `ADMIN_KEY` 环境变量配置，
+默认值为 `lain-ttml-admin`（生产部署请修改）。
+
+```sh
+# 浏览器登录：POST key 换 12 小时会话 Cookie
+curl -c cookie.txt -X POST 'http://127.0.0.1:8383/api/admin/login' \
+  -H 'Content-Type: application/json' -d '{"key":"lain-ttml-admin"}'
+
+# 脚本调用管理接口：直接带 X-Admin-Key
+curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/status'
+```
+
+会话 Cookie 名为 `lain_admin_session`，`HttpOnly` + `SameSite=Strict`，有效期
+12 小时。未认证的管理接口返回 `401 admin authentication required`。管理密钥与
+上面的 API token 相互独立。
+
 ### 限流
 
 每个客户端 IP 默认每分钟 `RATE_LIMIT_PER_MINUTE`（120）次 `/api/*` 请求。
@@ -97,18 +118,22 @@ curl -H 'Authorization: Bearer <token>' 'http://127.0.0.1:8383/api/search?title=
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/` | 搜索页面 |
-| GET | `/docs` | 本文档（Markdown） |
+| GET | `/` | 搜索页面（预览 / 复制 / 下载） |
+| GET | `/docs` | 文档页面（渲染 / Markdown 切换） |
+| GET | `/docs?raw=1` | 原始 Markdown |
 | GET | `/health` | 健康检查与索引状态（不需要 token） |
 | GET | `/api/stats` | 服务、索引与缓存信息 |
 | GET | `/api/search` | 搜索，返回候选列表 |
 | GET | `/api/resolve` | 返回最佳匹配 + 候选 |
 | GET | `/api/lyric/{source}/{id}` | 取 TTML（JSON 信封） |
 | GET | `/api/ttml/{source}/{id}` | 取 TTML 原文 |
-| GET | `/admin` | 索引管理页面 |
-| GET/PUT | `/api/admin/settings` | 自动更新计划 |
-| POST | `/api/admin/index/refresh` | 立即刷新索引 |
-| GET | `/api/admin/index/status` | 索引 / 任务 / 计划状态 |
+| GET | `/admin` | 索引管理页面（需管理密钥） |
+| POST | `/api/admin/login` | 用管理密钥换会话 Cookie |
+| POST | `/api/admin/logout` | 清除管理会话 |
+| GET | `/api/admin/session` | 当前管理会话 |
+| GET/PUT | `/api/admin/settings` | 自动更新计划（需管理会话或 `X-Admin-Key`） |
+| POST | `/api/admin/index/refresh` | 立即刷新索引（需管理会话或 `X-Admin-Key`） |
+| GET | `/api/admin/index/status` | 索引 / 服务 / 缓存 / 任务 / 计划状态 |
 
 ---
 
@@ -249,21 +274,69 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 
 ## 8. 管理接口（索引 / 定时任务）
 
-管理页面 `/admin` 只是这些接口的查看器；也可以直接调用。
+管理页面 `/admin` 只是这些接口的查看器；也可以直接调用。所有 `/api/admin/*`
+接口都需要管理会话 Cookie 或请求头 `X-Admin-Key: <ADMIN_KEY>`。
+
+### POST /api/admin/login
+
+```json
+{ "key": "lain-ttml-admin" }
+```
+
+成功返回会话信息并写入 `Set-Cookie`：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "body": { "authenticated": true, "expiresAt": "2026-12-04T21:44:05.664Z" }
+}
+```
+
+密钥错误返回 `401 invalid admin key`；1 分钟内超过 10 次尝试返回 `429`。
+
+### POST /api/admin/logout
+
+清除 Cookie：
+
+```json
+{ "code": 200, "msg": "success", "body": { "authenticated": false } }
+```
+
+### GET /api/admin/session
+
+```json
+{ "code": 200, "msg": "success", "body": { "authenticated": true, "expiresAt": "..." } }
+```
+
+无效或过期时 `authenticated` 为 `false`，仍返回 200。
 
 ### GET /api/admin/index/status
+
+这是控制台的数据源，包含索引、服务、缓存、任务、计划与音源分布：
 
 ```json
 {
   "code": 200,
   "msg": "success",
   "body": {
-    "settings": { "autoRefresh": true, "intervalHours": 3, "source": "release",
+    "settings": { "autoRefresh": true, "intervalHours": 6, "source": "release",
                   "lastRunAt": "...", "lastResult": "success", "lastEntries": 12707 },
     "job": { "state": "success", "phase": "完成", "source": "release",
              "startedAt": "...", "finishedAt": "...", "entries": 12707 },
-    "index": { "ready": true, "entries": 12707, "builtAt": "...",
-               "sourceCommit": "...", "state": "updated" }
+    "index": { "ready": true, "entries": 12707, "sources": { "ncm": 3842 },
+               "builtAt": "...", "sourceCommit": "...", "state": "fresh",
+               "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
+               "refreshMinutes": 360 },
+    "server": { "version": "1.0.0", "startedAt": "...", "now": "...",
+                "uptimeSeconds": 42, "port": 8383, "authEnabled": false,
+                "adminKeyIsDefault": true, "rateLimitPerMinute": 120,
+                "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
+    "cache": { "ttmlFiles": 7, "ttmlBytes": 412345, "bySource": { "ncm": 7 },
+               "memoryEntries": 7, "cacheDir": "cache", "indexBytes": 697404 },
+    "schedule": { "enabled": true, "intervalHours": 6, "source": "release",
+                  "nextRunAt": "...", "lastRunAt": "...", "lastResult": "success" },
+    "sources": [ { "id": "ncm", "label": "NetEase Cloud Music", "entries": 3842 } ]
   }
 }
 ```
@@ -273,7 +346,8 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 
 ### GET /api/admin/settings
 
-同上，返回 `settings`、`job`、`index`。
+返回与 `/api/admin/index/status` 相同的完整状态对象（`settings`、`job`、`index`、
+`server`、`cache`、`schedule`、`sources`）。
 
 ### PUT /api/admin/settings
 
@@ -352,6 +426,7 @@ Body（字段均可选）：
 | code | 场景 | 处理 |
 | --- | --- | --- |
 | 400 | 缺少搜索参数、未知 `source`、非法 `id` | 检查 query |
+| 401 | 管理接口未认证 | 登录 `/admin`，或带 `X-Admin-Key` |
 | 403 | 缺少/错误 token | 按第 2 节重新计算 |
 | 404 | 索引里没有该条目，或上游文件缺失 | 换一个候选；或等 AMLL DB 收录 |
 | 429 | 超过每分钟限流 | 按 `Retry-After` 重试 |
