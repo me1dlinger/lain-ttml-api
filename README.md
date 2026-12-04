@@ -1,7 +1,7 @@
 # lain-ttml-api
 
-[![GHCR](https://img.shields.io/badge/ghcr.io-meidlinger%2Flain--ttml--api-blue?logo=github)](https://github.com/me1dlinger/lain-ttml-api/pkgs/container/lain-ttml-api)
-[![Docker Hub](https://img.shields.io/docker/v/meidlinger1024/lain-ttml-api?logo=docker&label=docker%20hub&color=2496ED)](https://hub.docker.com/r/meidlinger1024/lain-ttml-api)
+[![Docker Hub](https://img.shields.io/docker/v/meidlinger1024/lain-ttml-api?logo=docker&label=docker%20hub&color=2496ED)](https://hub.docker.com/repository/docker/meidlinger1024/lain-ttml-api/general)
+[![Docker Publish](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/me1dlinger/lain-ttml-api/actions/workflows/docker-publish.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![Data](https://img.shields.io/badge/data-AMLL%20TTML%20DB%20(CC0)-brightgreen)](https://github.com/amll-dev/amll-ttml-db)
 
@@ -41,7 +41,6 @@ docker run -d --name lain-ttml-api \
   meidlinger1024/lain-ttml-api:latest
 ```
 
-GHCR 镜像：`ghcr.io/meidlinger/lain-ttml-api:latest`。
 
 ### Docker Compose
 
@@ -135,9 +134,8 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-默认推送到 GHCR；配置 `DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN` 后同时推送 Docker Hub。
-镜像标签为完整版本号与 `latest`。GHCR 包如无法匿名拉取，请在 GitHub Packages
-设置中将其设为 public。
+推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置
+`DOCKERHUB_USERNAME` 和 `DOCKERHUB_TOKEN`。镜像标签为完整版本号与 `latest`。
 
 ## 开发
 

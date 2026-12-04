@@ -6,9 +6,8 @@ name: Build and Push Multi-Arch Docker Image
 #
 # 也可以直接在 Actions 页面手动触发，并追加一个自定义标签。
 #
-# 默认推送到 GHCR（使用仓库自带的 GITHUB_TOKEN，无需配置）。
-# 如果仓库配置了 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN 两个 secret，会同时
-# 推送到 Docker Hub 的 meidlinger1024/lain-ttml-api。
+# 推送到 Docker Hub 的 meidlinger1024/lain-ttml-api，需要配置
+# DOCKERHUB_USERNAME / DOCKERHUB_TOKEN 两个 secret。
 on:
   push:
     tags:
@@ -16,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       push:
-        description: "Push the image to GHCR / Docker Hub"
+        description: "Push the image to Docker Hub"
         type: boolean
         default: true
       tag:
@@ -26,14 +25,10 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 env:
-  GHCR_IMAGE: ghcr.io/${{ github.repository_owner }}/lain-ttml-api
   DOCKERHUB_IMAGE: meidlinger1024/lain-ttml-api
   PLATFORMS: linux/amd64,linux/arm64
-  # Secrets are exposed as env so a step can test whether Docker Hub is
-  # configured at all; `secrets` cannot be used directly in an `if:`.
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
   DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
@@ -127,15 +122,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to Docker Hub (optional)
-        if: env.DOCKERHUB_TOKEN != ''
+      - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
           registry: docker.io
@@ -150,20 +137,15 @@ jobs:
           tags=""
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             version="${GITHUB_REF#refs/tags/v}"
-            tags="${GHCR_IMAGE}:${version}
-          ${GHCR_IMAGE}:latest"
+            tags="${DOCKERHUB_IMAGE}:${version}
+          ${DOCKERHUB_IMAGE}:latest"
           else
             short="${GITHUB_SHA::7}"
-            tags="${GHCR_IMAGE}:${short}"
+            tags="${DOCKERHUB_IMAGE}:${short}"
             if [[ -n "${{ inputs.tag }}" ]]; then
               tags="${tags}
-          ${GHCR_IMAGE}:${{ inputs.tag }}"
+          ${DOCKERHUB_IMAGE}:${{ inputs.tag }}"
             fi
-          fi
-          if [[ -n "${DOCKERHUB_TOKEN}" ]]; then
-            hub="$(echo "$tags" | sed "s#^${GHCR_IMAGE}#${DOCKERHUB_IMAGE}#" | sed '/^$/d')"
-            tags="${tags}
-          ${hub}"
           fi
           tags="$(echo "$tags" | sed '/^$/d')"
           echo "tags<<EOF" >> "$GITHUB_OUTPUT"
@@ -185,23 +167,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Make the GHCR package public (best effort)
-        if: ${{ github.event_name == 'push' || inputs.push }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # A GITHUB_TOKEN can publish packages but is not guaranteed to be
-          # allowed to change their visibility; when it is not, the package has
-          # to be made public once under Settings -> Packages.
-          gh api --method PATCH \
-            -H "Accept: application/vnd.github+json" \
-            /user/packages/container/lain-ttml-api \
-            -f visibility=public || \
-            echo "::warning::Set the package visibility to public manually (package settings)."
-
       - name: Summary
         run: |
-          echo "### Image pushed :whale:" >> "$GITHUB_STEP_SUMMARY"
+          echo "### Image pushed" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "Platforms: \`linux/amd64\`, \`linux/arm64\`" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
