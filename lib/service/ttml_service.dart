@@ -165,19 +165,7 @@ class TtmlService {
       }
     }
 
-    final upstream = config.mirrorPrefix.isEmpty
-        ? '${config.rawBase}/$path'
-        : '${config.mirrorPrefix}${config.rawBase}/$path';
-    final result = await _fetch(
-      Uri.parse(upstream),
-      bearerToken: config.githubToken.isEmpty ? null : config.githubToken,
-    );
-    if (result.statusCode == 404) {
-      throw TtmlException(404, 'TTML file $path is missing upstream');
-    }
-    if (result.statusCode != 200) {
-      throw TtmlException(502, 'upstream answered ${result.statusCode}');
-    }
+    final result = await _fetchFromUpstreams(path);
     final body = utf8.decode(result.bytes, allowMalformed: true);
     await cacheFile.parent.create(recursive: true);
     final temp = File('${cacheFile.path}.tmp');
@@ -192,6 +180,75 @@ class TtmlService {
     );
     _remember(path, payload);
     return payload;
+  }
+
+  /// Primary upstream plus configured fallbacks. The fallback list defaults to
+  /// jsDelivr in [AppConfig]; disabling it restores the old single-upstream
+  /// behaviour.
+  List<Uri> _upstreamUris(String path) {
+    String join(String base) =>
+        '${base.replaceFirst(RegExp(r'/+$'), '')}/$path';
+    final primary = config.mirrorPrefix.isEmpty
+        ? join(config.rawBase)
+        : '${config.mirrorPrefix}${join(config.rawBase)}';
+    final uris = <Uri>[Uri.parse(primary)];
+    for (final base in config.ttmlFallbackBases) {
+      final uri = Uri.parse(join(base));
+      if (!uris.contains(uri)) {
+        uris.add(uri);
+      }
+    }
+    return uris;
+  }
+
+  /// Races the upstream URLs and returns the first successful response. A slow
+  /// GitHub raw connection no longer blocks the request for minutes: another
+  /// mirror can answer first, and the whole operation has a hard timeout.
+  Future<TtmlFetchResult> _fetchFromUpstreams(String path) {
+    final uris = _upstreamUris(path);
+    final completer = Completer<TtmlFetchResult>();
+    var remaining = uris.length;
+    var lastStatus = 0;
+
+    Future<void> attempt(Uri uri, {required bool primary}) async {
+      try {
+        final result = await _fetch(
+          uri,
+          bearerToken: primary && config.githubToken.isNotEmpty
+              ? config.githubToken
+              : null,
+        );
+        if (result.statusCode == 200) {
+          if (!completer.isCompleted) {
+            completer.complete(result);
+          }
+          return;
+        }
+        lastStatus = result.statusCode;
+      } catch (_) {
+        lastStatus = 0;
+      }
+      remaining--;
+      if (remaining == 0 && !completer.isCompleted) {
+        completer.completeError(
+          TtmlException(
+            lastStatus == 404 ? 404 : 502,
+            lastStatus == 404
+                ? 'TTML file $path is missing upstream'
+                : 'upstream unavailable for $path',
+          ),
+        );
+      }
+    }
+
+    for (var index = 0; index < uris.length; index++) {
+      unawaited(attempt(uris[index], primary: index == 0));
+    }
+
+    return completer.future.timeout(
+      const Duration(seconds: 12),
+      onTimeout: () => throw TtmlException(504, 'upstream timed out for $path'),
+    );
   }
 
   /// Scans the on-disk TTML cache. Called by the admin page, not on the hot
@@ -278,20 +335,23 @@ class TtmlService {
     Uri uri, {
     String? bearerToken,
   }) async {
-    final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 20);
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     final proxy = _proxyFromEnvironment();
     if (proxy != null) {
       client.findProxy = (_) => proxy;
     }
     try {
-      final request = await client.getUrl(uri);
+      final request = await client
+          .getUrl(uri)
+          .timeout(const Duration(seconds: 8));
       if (bearerToken != null && bearerToken.isNotEmpty) {
         request.headers.set('Authorization', 'Bearer $bearerToken');
       }
-      final response = await request.close();
+      final response = await request.close().timeout(
+        const Duration(seconds: 10),
+      );
       final bytes = <int>[];
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 10))) {
         bytes.addAll(chunk);
       }
       return TtmlFetchResult(response.statusCode, bytes);

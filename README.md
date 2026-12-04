@@ -108,6 +108,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `TTML_CACHE_TTL_HOURS` | `168` | TTML 缓存有效期 |
 | `AMLL_RAW_BASE` | AMLL TTML DB raw 地址 | TTML 上游 |
 | `AMLL_MIRROR_PREFIX` | 空 | 上游镜像前缀 |
+| `AMLL_FALLBACK_BASES` | jsDelivr（默认 AMLL 源） | 备用上游 base，`none` 关闭 |
 | `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址 |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | 管理设置持久化 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
@@ -125,15 +126,15 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 - `/admin` 的定时任务可选择 `amll-db`：由服务进程自行下载 AMLL DB 并重建索引，不经过 GitHub Actions。
 - `sync-index` workflow 只负责更新仓库内置快照和滚动 Release，让新镜像与默认 `INDEX_URL` 保持最新；不运行它服务也能正常工作。
 
-TTML 正文首次请求时从 AMLL TTML DB 拉取，之后写入 `CACHE_DIR/ttml`，并发请求会合并。
+TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功的响应；成功后写入 `CACHE_DIR/ttml`，后续请求命中缓存。单次获取最多等待 12 秒。
 
 ## 构建与发布
 
 推送 `v*` 标签会构建 `linux/amd64` 与 `linux/arm64` 镜像：
 
 ```sh
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置

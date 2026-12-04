@@ -31,7 +31,10 @@ AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
 
 /// Builds a store from fixture entries, using a temporary directory as the
 /// bundled index so the real data file is never needed in tests.
-Future<IndexStore> storeWith(List<LyricEntry> entries) async {
+Future<IndexStore> storeWith(
+  List<LyricEntry> entries, {
+  List<String> fallbackBases = const [],
+}) async {
   final dir = Directory.systemTemp.createTempSync('lain-ttml-api');
   final indexFile = File(p.join(dir.path, 'amll-index.json.gz'));
   final index = {
@@ -61,6 +64,7 @@ Future<IndexStore> storeWith(List<LyricEntry> entries) async {
     amllDbZipUrl: 'https://example.invalid/amll-db.zip',
     adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
     adminKey: testAdminKey,
+    ttmlFallbackBases: fallbackBases,
   );
   final store = IndexStore(config: config, autoRefresh: false);
   await store.start();

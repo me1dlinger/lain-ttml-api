@@ -258,6 +258,8 @@ curl 'http://127.0.0.1:8383/api/search?title=晴天&artist=周杰伦&limit=10'
 ## 7. GET /api/ttml/{source}/{id} — TTML 原文
 
 直接返回 `application/ttml+xml; charset=utf-8`，便于播放器/编辑器直接使用。
+首次请求会并发尝试 `AMLL_RAW_BASE` 与 `AMLL_FALLBACK_BASES`，取最先成功的响应；
+12 秒内全部失败返回 `504`。成功后写入缓存，后续请求命中缓存。
 
 响应头：
 
@@ -328,7 +330,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.0.1", "startedAt": "...", "now": "...",
+    "server": { "version": "1.0.2", "startedAt": "...", "now": "...",
                 "uptimeSeconds": 42, "port": 8383, "authEnabled": false,
                 "adminKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
@@ -431,6 +433,7 @@ Body（字段均可选）：
 | 404 | 索引里没有该条目，或上游文件缺失 | 换一个候选；或等 AMLL DB 收录 |
 | 429 | 超过每分钟限流 | 按 `Retry-After` 重试 |
 | 502 | 上游（GitHub raw）返回异常状态 | 检查网络/代理/镜像前缀 |
+| 504 | 上游获取超时 | 检查网络，或配置 `AMLL_FALLBACK_BASES` |
 | 409 | 已有刷新任务在运行 | 轮询 `/api/admin/index/status`，完成后重试 |
 | 503 | 索引尚未加载完成 | 稍后重试，或检查 `/health` 的 `index.error` |
 | 500 | 服务内部错误 | 查看容器日志 |

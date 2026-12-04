@@ -46,36 +46,48 @@ void main() {
     expect(fetches, 1);
   });
 
+  test('a fallback upstream is used when the primary has no file', () async {
+    final store = await storeWith(
+      fixtureEntries,
+      fallbackBases: ['https://fallback.example/amll'],
+    );
+    final service = TtmlService(
+      config: store.config,
+      store: store,
+      fetch: (uri, {String? bearerToken}) async {
+        if (uri.host == 'fallback.example') {
+          return TtmlFetchResult(200, '<tt>fallback</tt>'.codeUnits);
+        }
+        return const TtmlFetchResult(404, []);
+      },
+    );
+    final payload = await service.load('ncm', 'ncm1');
+    expect(payload.body, '<tt>fallback</tt>');
+    expect(payload.cached, isFalse);
+  });
+
   test('a missing upstream file is a 404', () {
     expect(
       () => service.load('ncm', 'ncm2'),
-      throwsA(
-        isA<TtmlException>().having((e) => e.status, 'status', 404),
-      ),
+      throwsA(isA<TtmlException>().having((e) => e.status, 'status', 404)),
     );
   });
 
   test('an unknown index entry is a 404', () {
     expect(
       () => service.load('ncm', 'nope'),
-      throwsA(
-        isA<TtmlException>().having((e) => e.status, 'status', 404),
-      ),
+      throwsA(isA<TtmlException>().having((e) => e.status, 'status', 404)),
     );
   });
 
   test('an invalid id or source is a 400', () {
     expect(
       () => service.load('ncm', '../etc/passwd'),
-      throwsA(
-        isA<TtmlException>().having((e) => e.status, 'status', 400),
-      ),
+      throwsA(isA<TtmlException>().having((e) => e.status, 'status', 400)),
     );
     expect(
       () => service.load('nope', 'ncm1'),
-      throwsA(
-        isA<TtmlException>().having((e) => e.status, 'status', 400),
-      ),
+      throwsA(isA<TtmlException>().having((e) => e.status, 'status', 400)),
     );
   });
 }

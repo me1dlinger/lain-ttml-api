@@ -445,6 +445,9 @@ String get adminJs => r'''
       row('限流', Number(server.rateLimitPerMinute) + ' 次 / 分钟') +
       row('上游地址', val(server.rawBase)) +
       row('镜像前缀', val(server.mirrorPrefix, '未设置')) +
+      row('备用上游', Array.isArray(server.fallbackBases) && server.fallbackBases.length
+        ? server.fallbackBases.map(escapeHtml).join('<br>')
+        : '未设置') +
       row('歌词缓存 TTL', Number(server.ttmlCacheTtlHours) + ' 小时') +
       row('运行时', val((server.platform || '') + ' · Dart ' + (server.dartVersion || '')));
 

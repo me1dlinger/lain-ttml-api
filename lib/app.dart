@@ -242,7 +242,7 @@ class LainTtmlApi {
     return _html(
       renderDocsPage(
         markdown: markdown,
-        version: '1.0.1',
+        version: '1.0.2',
         indexEntries: store.length,
       ),
     );
@@ -281,7 +281,7 @@ class LainTtmlApi {
     return jsonResponse(
       envelope({
         'service': 'lain-ttml-api',
-        'version': '1.0.1',
+        'version': '1.0.2',
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
         'job': updater.job.toJson(),
@@ -565,7 +565,7 @@ class LainTtmlApi {
       'index': _indexInfo(),
       'server': {
         'service': 'lain-ttml-api',
-        'version': '1.0.1',
+        'version': '1.0.2',
         'startedAt': _startedAt.toIso8601String(),
         'now': now.toIso8601String(),
         'uptimeSeconds': now.difference(_startedAt).inSeconds,
@@ -579,6 +579,7 @@ class LainTtmlApi {
         'ttmlCacheTtlHours': config.ttmlCacheTtl.inHours,
         'rawBase': config.rawBase,
         'mirrorPrefix': config.mirrorPrefix,
+        'fallbackBases': config.ttmlFallbackBases,
         'platform': Platform.operatingSystem,
         'dartVersion': Platform.version.split(' ').first,
         'cacheDir': config.cacheDir,

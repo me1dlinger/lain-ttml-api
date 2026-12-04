@@ -23,6 +23,7 @@ class AppConfig {
     required this.amllDbZipUrl,
     required this.adminSettingsPath,
     this.adminKey = defaultAdminKey,
+    this.ttmlFallbackBases = const [],
   });
 
   /// The key that opens `/admin` and the `/api/admin/*` endpoints.
@@ -31,6 +32,9 @@ class AppConfig {
   /// admin console (the page is local-first, and the key is only useful to
   /// someone who can reach the service). Set `ADMIN_KEY` to change it.
   static const defaultAdminKey = 'lain-ttml-admin';
+
+  static const defaultRawBase =
+      'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main';
 
   factory AppConfig.fromEnv([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
@@ -44,7 +48,22 @@ class AppConfig {
       return int.tryParse(raw ?? '') ?? fallback;
     }
 
+    List<String> readList(String key, List<String> fallback) {
+      final raw = env[key]?.trim();
+      if (raw == null || raw.isEmpty) {
+        return fallback;
+      }
+      if (raw.toLowerCase() == 'none' || raw.toLowerCase() == 'off') {
+        return const [];
+      }
+      return [
+        for (final item in raw.split(','))
+          if (item.trim().isNotEmpty) item.trim(),
+      ];
+    }
+
     final cacheDir = read('CACHE_DIR', 'cache');
+    final rawBase = read('AMLL_RAW_BASE', defaultRawBase);
     return AppConfig(
       port: readInt('PORT', 8383),
       bundledIndexPath: read('BUNDLED_INDEX', 'data/amll-index.json.gz'),
@@ -53,10 +72,7 @@ class AppConfig {
         'https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz',
       ),
       cacheDir: cacheDir,
-      rawBase: read(
-        'AMLL_RAW_BASE',
-        'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main',
-      ),
+      rawBase: rawBase,
       // Prefix for a mirror (e.g. `https://ghproxy.net/`) that is prepended to
       // the complete upstream URL, for deployments where GitHub raw is slow or
       // blocked. Empty means "fetch GitHub raw directly".
@@ -77,6 +93,12 @@ class AppConfig {
         '$cacheDir/admin-settings.json',
       ),
       adminKey: read('ADMIN_KEY', defaultAdminKey),
+      ttmlFallbackBases: readList(
+        'AMLL_FALLBACK_BASES',
+        rawBase == defaultRawBase
+            ? const ['https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main']
+            : const [],
+      ),
     );
   }
 
@@ -122,6 +144,10 @@ class AppConfig {
   /// Key required by `/admin` and `/api/admin/*`. Defaults to
   /// [defaultAdminKey]; set `ADMIN_KEY` to change it.
   final String adminKey;
+
+  /// Extra raw bases tried in parallel when the primary upstream is slow or
+  /// unavailable. Empty disables the fallback.
+  final List<String> ttmlFallbackBases;
 
   bool get authEnabled => username.isNotEmpty || password.isNotEmpty;
 

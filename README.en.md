@@ -109,6 +109,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `TTML_CACHE_TTL_HOURS` | `168` | TTML cache TTL |
 | `AMLL_RAW_BASE` | AMLL TTML DB raw URL | TTML upstream |
 | `AMLL_MIRROR_PREFIX` | empty | Upstream mirror prefix |
+| `AMLL_FALLBACK_BASES` | jsDelivr (default AMLL source) | Fallback upstream bases; `none` disables |
 | `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | Admin settings file |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
@@ -126,16 +127,18 @@ startup. The running service does not depend on the `sync-index` workflow:
 - The `/admin` schedule can use `amll-db`, which downloads AMLL DB and rebuilds the index inside the service, without GitHub Actions.
 - The `sync-index` workflow only keeps the bundled snapshot and rolling release current; the service runs fine without it.
 
-TTML files are fetched on first request, cached under `CACHE_DIR/ttml`, and
-concurrent requests are coalesced.
+On first request, TTML files are fetched from the primary upstream and fallback
+mirrors in parallel, using the first successful response. The result is cached
+under `CACHE_DIR/ttml`; concurrent requests are coalesced. Each fetch has a hard
+12-second limit.
 
 ## Build and publish
 
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images:
 
 ```sh
-git tag v1.0.1
-git push origin v1.0.1
+git tag v1.0.2
+git push origin v1.0.2
 ```
 
 Images are pushed to Docker Hub (`meidlinger1024/lain-ttml-api`). Set
