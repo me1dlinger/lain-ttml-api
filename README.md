@@ -20,7 +20,6 @@
 |:---:|:---:|
 | ![管理控制台](docs/screenshots/admin.png) | ![接口文档](docs/screenshots/docs.png) |
 
-截图均为 1920×1080。
 
 ## 功能
 

@@ -21,7 +21,6 @@ TTML preview, download API and an index console. No frontend build step.
 |:---:|:---:|
 | ![Admin console](docs/screenshots/admin.png) | ![API docs](docs/screenshots/docs.png) |
 
-All screenshots are 1920×1080.
 
 ## Features
 
