@@ -1,7 +1,7 @@
 # lain-ttml-api
 
 [![GHCR](https://img.shields.io/badge/ghcr.io-meidlinger%2Flain--ttml--api-blue?logo=github)](https://github.com/me1dlinger/lain-ttml-api/pkgs/container/lain-ttml-api)
-[![Docker Hub](https://img.shields.io/badge/docker%20hub-meidlinger1024%2Flain--ttml--api-2496ED?logo=docker&logoColor=white)](https://hub.docker.com/r/meidlinger1024/lain-ttml-api)
+[![Docker Hub](https://img.shields.io/docker/v/meidlinger1024/lain-ttml-api?logo=docker&label=docker%20hub&color=2496ED)](https://hub.docker.com/r/meidlinger1024/lain-ttml-api)
 [![License](https://img.shields.io/badge/license-GPL--3.0-green)](LICENSE)
 [![Data](https://img.shields.io/badge/data-AMLL%20TTML%20DB%20(CC0)-brightgreen)](https://github.com/amll-dev/amll-ttml-db)
 
