@@ -5,7 +5,7 @@
 TTML 头部的 `<amll:meta>` 生成。
 
 - 根路径 `/`：搜索页面，支持结果卡片、逐词时间轴预览、复制与下载。
-- `/docs`：文档页面，可在渲染视图与 Markdown 原文之间切换；`/docs?raw=1` 返回原始 Markdown。
+- `/docs`：文档页面，可在预览视图与 Markdown 原文之间切换；`/docs?raw=1` 返回原始 Markdown。
 - `/admin`：需要管理密钥的索引控制台。
 - `/api/*`：搜索、解析与歌词获取接口，统一使用 `{ code, msg, body }` 信封。
 
@@ -119,7 +119,7 @@ curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/st
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/` | 搜索页面（预览 / 复制 / 下载） |
-| GET | `/docs` | 文档页面（渲染 / Markdown 切换） |
+| GET | `/docs` | 文档页面（预览 / Markdown 切换） |
 | GET | `/docs?raw=1` | 原始 Markdown |
 | GET | `/health` | 健康检查与索引状态（不需要 token） |
 | GET | `/api/stats` | 服务、索引与缓存信息 |

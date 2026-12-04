@@ -37,7 +37,7 @@ ${renderHeader(active: 'docs', trailing: '''
 
   <div class="docs-toolbar">
     <div class="segmented" id="docs-mode" role="tablist" aria-label="文档视图">
-      <button type="button" class="active" data-mode="render">${uiIcon('eye')}渲染</button>
+      <button type="button" class="active" data-mode="render">${uiIcon('eye')}预览</button>
       <button type="button" data-mode="source">${uiIcon('code')}Markdown</button>
     </div>
     <div class="toolbar-right">

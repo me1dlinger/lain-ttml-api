@@ -76,7 +76,7 @@ Open <http://localhost:8383>.
 | --- | --- |
 | `/` | Search, preview, copy and download |
 | `/admin` | Index console; requires `ADMIN_KEY`, default `lain-ttml-admin` |
-| `/docs` | API docs, rendered / Markdown toggle |
+| `/docs` | API docs, preview / Markdown toggle |
 | `/docs?raw=1` | Raw Markdown |
 | `/health` | Service and index status |
 

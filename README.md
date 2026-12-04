@@ -75,7 +75,7 @@ dart run bin/lain_ttml_api.dart
 | --- | --- |
 | `/` | 搜索、预览、复制与下载 |
 | `/admin` | 索引控制台，需要 `ADMIN_KEY`；默认 `lain-ttml-admin` |
-| `/docs` | 接口文档，渲染 / Markdown 切换 |
+| `/docs` | 接口文档，预览 / Markdown 切换 |
 | `/docs?raw=1` | 原始 Markdown |
 | `/health` | 服务与索引状态 |
 
