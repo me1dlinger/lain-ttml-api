@@ -180,7 +180,7 @@ void main() {
     expect(response.statusCode, 200);
     final html = await response.readAsString();
     expect(html, contains('管理密钥'));
-    expect(html, contains('ADMIN_KEY'));
+    expect(html, contains('id="login-form"'));
     expect(html, isNot(contains('id="stat-entries"')));
   });
 

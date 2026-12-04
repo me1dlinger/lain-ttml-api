@@ -26,20 +26,18 @@ String renderDocsPage({
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-<div class="ambient" aria-hidden="true"></div>
 ${renderHeader(active: 'docs', trailing: '''
   <span class="status-pill"><span class="dot"></span>v${_escape(version)}</span>
 ''')}
 <main class="container container-wide">
   <section class="docs-hero">
-    <p class="eyebrow"><span class="dot"></span>Developer Docs</p>
     <h1>接口文档</h1>
-    <p>搜索、解析与 TTML 获取接口。文档可在渲染视图与 Markdown 原文之间随时切换，也可以直接复制源码。</p>
+    <p>搜索、解析与 TTML 获取接口。</p>
   </section>
 
   <div class="docs-toolbar">
     <div class="segmented" id="docs-mode" role="tablist" aria-label="文档视图">
-      <button type="button" class="active" data-mode="render">${uiIcon('eye')}渲染视图</button>
+      <button type="button" class="active" data-mode="render">${uiIcon('eye')}渲染</button>
       <button type="button" data-mode="source">${uiIcon('code')}Markdown</button>
     </div>
     <div class="toolbar-right">

@@ -25,9 +25,8 @@ String renderHomePage({
   final tokenBlock = authEnabled
       ? '''
         <label class="field token-field">
-          <span class="field-label">访问 Token</span>
-          <input class="input" id="token" autocomplete="off" spellcheck="false"
-                 placeholder="sha256(username + password + base url)">
+          <span class="field-label">Token</span>
+          <input class="input" id="token" autocomplete="off" spellcheck="false">
         </label>'''
       : '';
   final errorNote = indexError == null || indexError.isEmpty
@@ -42,14 +41,13 @@ String renderHomePage({
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<title>Lain TTML · 逐词歌词搜索</title>
+<title>Lain TTML · 歌词搜索</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-<div class="ambient" aria-hidden="true"></div>
 ${renderHeader(active: 'home', trailing: '''
-  <span class="status-pill $statusClass" title="$indexState">
+  <span class="status-pill $statusClass">
     <span class="dot"></span>$statusText
     ${ready ? '<span class="pill-divider"></span>${_escape(_compact(indexEntries))} 首' : ''}
   </span>
@@ -57,17 +55,13 @@ ${renderHeader(active: 'home', trailing: '''
 ''')}
 <main class="container page-pad">
   <section class="hero">
-    <p class="eyebrow"><span class="dot"></span>AMLL TTML DB · 逐词时间轴</p>
-    <h1>把每一句歌词，<br><span class="gradient-text">落在准确的时间上。</span></h1>
-    <p class="lede">
-      在 <strong>${_escape(_compact(indexEntries))}</strong> 首逐词歌词里搜索，
-      预览真实的时间轴效果，然后一键复制或下载 TTML。
-    </p>
+    <h1>搜索 TTML 歌词</h1>
+    <p class="lede">搜索 AMLL TTML DB 的逐词歌词，可预览、复制或下载 TTML。</p>
     <form class="search-card" id="search-form" autocomplete="off">
       <div class="search-field">
         ${uiIcon('search')}
         <input id="query" type="search" enterkeyhint="search" autocomplete="off"
-               placeholder="歌名、艺人、专辑或任意关键词" aria-label="搜索歌词">
+               placeholder="歌名、艺人、专辑或音源 ID" aria-label="搜索歌词">
         <kbd>/</kbd>
         <button class="btn btn-primary" type="submit" id="search-button">
           ${uiIcon('search')}<span>搜索</span>
@@ -92,12 +86,11 @@ ${renderHeader(active: 'home', trailing: '''
         $tokenBlock
       </div>
       <div class="search-hints">
-        <span>支持歌名 / 艺人 / 专辑，也可以直接粘贴音源 ID。</span>
-        <button class="link-btn" type="button" id="copy-api">复制调用命令</button>
+        <button class="link-btn" type="button" id="copy-api">复制 curl</button>
       </div>
     </form>
     <div class="suggestions" id="suggestions">
-      <span>试试</span>
+      <span>示例</span>
       <button class="chip" type="button" data-query="晴天 周杰伦">晴天 · 周杰伦</button>
       <button class="chip" type="button" data-query="夜に駆ける YOASOBI">夜に駆ける · YOASOBI</button>
       <button class="chip" type="button" data-query="Lemon 米津玄師">Lemon · 米津玄師</button>
@@ -113,13 +106,13 @@ ${renderHeader(active: 'home', trailing: '''
   <section class="results-section" aria-live="polite">
     <div class="section-head">
       <h2 id="results-title">搜索结果</h2>
-      <div class="section-meta" id="results-meta">输入关键词开始，或直接粘贴音源 ID</div>
+      <div class="section-meta" id="results-meta">输入关键词或音源 ID</div>
     </div>
     <div class="results-grid" id="results"></div>
     <div class="empty-state" id="results-empty">
-      <div class="empty-icon">${uiIcon('sparkle')}</div>
-      <h3>从一首歌开始</h3>
-      <p>歌词来自 AMLL TTML DB，每一行都带有逐词时间轴。搜索后可以预览、复制或下载 TTML。</p>
+      <div class="empty-icon">${uiIcon('search')}</div>
+      <h3>输入关键词搜索</h3>
+      <p>可搜索歌名、艺人、专辑或音源 ID。</p>
     </div>
     <div class="load-more-row">
       <button class="btn btn-secondary" type="button" id="load-more" hidden>
@@ -146,7 +139,7 @@ ${renderFooter()}
     <div class="sheet-toolbar">
       <div class="segmented" id="view-switch" role="tablist" aria-label="预览模式">
         <button type="button" class="active" data-view="visual">可视化</button>
-        <button type="button" data-view="raw">TTML 原文</button>
+        <button type="button" data-view="raw">原文</button>
       </div>
       <div class="sheet-actions">
         <button class="btn btn-secondary btn-sm" type="button" id="sheet-copy" disabled>
@@ -273,7 +266,7 @@ String get homeJs => r'''
     tokenInput.addEventListener('change', () => {
       state.token = tokenInput.value.trim();
       localStorage.setItem('lainToken', state.token);
-      toast('Token 已保存在本机', 'success');
+      toast('Token 已保存', 'success');
     });
   }
 
@@ -303,15 +296,8 @@ String get homeJs => r'''
   }
 
   function showEmpty(title, message) {
-    emptyEl.innerHTML = '<div class="empty-icon">' + L.ICONS.sparkle + '</div>' +
+    emptyEl.innerHTML = '<div class="empty-icon">' + L.ICONS.search + '</div>' +
       '<h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(message) + '</p>';
-    emptyEl.hidden = false;
-  }
-
-  function showDefaultEmpty() {
-    emptyEl.innerHTML = '<div class="empty-icon">' + L.ICONS.sparkle + '</div>' +
-      '<h3>从一首歌开始</h3>' +
-      '<p>歌词来自 AMLL TTML DB，每一行都带有逐词时间轴。搜索后可以预览、复制或下载 TTML。</p>';
     emptyEl.hidden = false;
   }
 
@@ -363,7 +349,7 @@ String get homeJs => r'''
 
   function updateMeta() {
     if (!state.searched) {
-      metaEl.textContent = '输入关键词开始，或直接粘贴音源 ID';
+      metaEl.textContent = '输入关键词或音源 ID';
       return;
     }
     metaEl.innerHTML = '共 <strong>' + formatNumber(state.total) + '</strong> 条匹配，已显示 ' +
@@ -409,7 +395,7 @@ String get homeJs => r'''
       state.offset = state.items.length;
       if (state.items.length === 0) {
         resultsEl.innerHTML = '';
-        showEmpty('没有找到匹配的歌词', '换一个关键词，或者用音源 ID 精确查找。AMLL TTML DB 也收录了中文、日文与英文歌曲。');
+        showEmpty('没有结果', '换一个关键词，或使用音源 ID。');
       } else {
         renderItems(items, !!opts.append);
       }
@@ -426,11 +412,11 @@ String get homeJs => r'''
       resultsEl.innerHTML = '';
       loadMoreBtn.hidden = true;
       if (error.status === 403) {
-        showEmpty('需要访问 Token', '这个部署开启了 API 鉴权，请在搜索卡片的 Token 输入框里填写后重试。');
+        showEmpty('需要 Token', '在 Token 输入框中填写后重试。');
       } else if (error.status === 503) {
-        showEmpty('索引还在加载', '服务刚启动，索引尚未就绪。稍等几秒后重试。');
+        showEmpty('索引未就绪', '稍后重试。');
       } else {
-        showEmpty('搜索失败', error.message || '请稍后重试。');
+        showEmpty('搜索失败', error.message || '稍后重试。');
       }
       metaEl.textContent = '请求未完成';
     } finally {
@@ -451,7 +437,7 @@ String get homeJs => r'''
     try {
       const text = await getTTML(item);
       const ok = await copyText(text);
-      toast(ok ? '已复制 TTML 歌词' : '复制失败，请打开预览后手动复制', ok ? 'success' : 'error');
+      toast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error');
     } catch (error) {
       toast(error.message || '获取歌词失败', 'error');
     }
@@ -461,7 +447,7 @@ String get homeJs => r'''
     try {
       const text = await getTTML(item);
       downloadText(text, downloadFilename(item, 'ttml'));
-      toast('已开始下载 .ttml 文件');
+      toast('开始下载');
     } catch (error) {
       toast(error.message || '下载失败', 'error');
     }
@@ -701,7 +687,7 @@ String get homeJs => r'''
       return;
     }
     if (!data.lines.length) {
-      sheetVisual.innerHTML = '<div class="stage-empty">TTML 里没有可解析的逐行歌词，切换到「TTML 原文」查看。</div>';
+      sheetVisual.innerHTML = '<div class="stage-empty">TTML 里没有可解析的逐行歌词，切换到「原文」查看。</div>';
       return;
     }
     const stage = document.createElement('div');
@@ -833,12 +819,12 @@ String get homeJs => r'''
   sheetCopy.addEventListener('click', async () => {
     if (!state.sheetText) return;
     const ok = await copyText(state.sheetText);
-    toast(ok ? '已复制 TTML 歌词' : '复制失败，请手动选择原文', ok ? 'success' : 'error');
+    toast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error');
   });
   sheetDownload.addEventListener('click', () => {
     if (!state.sheetText || !state.sheetItem) return;
     downloadText(state.sheetText, downloadFilename(state.sheetItem, 'ttml'));
-    toast('已开始下载 .ttml 文件');
+    toast('开始下载');
   });
   $('#view-switch').addEventListener('click', (event) => {
     const button = event.target.closest('[data-view]');
@@ -879,7 +865,7 @@ String get homeJs => r'''
     if (currentToken()) params.set('token', currentToken());
     const url = location.origin + '/api/search' + (params.toString() ? '?' + params.toString() : '');
     const ok = await copyText("curl '" + url + "'");
-    toast(ok ? '已复制 curl 调用命令' : '复制失败', ok ? 'success' : 'error');
+    toast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error');
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sheet.classList.contains('open')) closePreview();

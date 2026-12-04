@@ -18,7 +18,7 @@ String renderAdminPage({
           indexState: indexState,
           indexEntries: indexEntries,
         )
-      : _login(adminKeyIsDefault: adminKeyIsDefault);
+      : _login();
   return '''
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -32,9 +32,8 @@ String renderAdminPage({
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-<div class="ambient" aria-hidden="true"></div>
 ${renderHeader(active: 'admin', trailing: authenticated ? '''
-  <span class="status-pill"><span class="dot"></span>管理员会话</span>
+  <span class="status-pill"><span class="dot"></span>已登录</span>
 ''' : '''
   <span class="status-pill plain">${uiIcon('lock')}受保护</span>
 ''')}
@@ -49,28 +48,23 @@ ${renderFooter()}
 ''';
 }
 
-String _login({required bool adminKeyIsDefault}) =>
+String _login() =>
     '''
 <main class="login-wrap">
   <section class="login-card" id="login-card">
     <div class="login-mark">${uiIcon('lock')}</div>
-    <h1>管理控制台</h1>
-    <p>索引管理需要验证密钥。输入部署时配置的 <code>ADMIN_KEY</code> 才能进入。</p>
+    <h1>管理登录</h1>
     <form class="login-form" id="login-form">
       <label class="field">
         <span class="field-label">管理密钥</span>
         <input class="input" id="admin-key" type="password" autocomplete="current-password"
-               spellcheck="false" placeholder="输入 ADMIN_KEY" autofocus>
+               spellcheck="false" autofocus>
       </label>
       <div class="login-error" id="login-error"></div>
       <button class="btn btn-primary" type="submit" id="login-button">
-        ${uiIcon('lock')}<span>进入控制台</span>
+        ${uiIcon('lock')}<span>登录</span>
       </button>
     </form>
-    <p class="login-foot">
-      密钥通过 <code>ADMIN_KEY</code> 环境变量配置${adminKeyIsDefault ? '，当前使用默认值（见 README）' : ''}；
-      验证成功后保持 12 小时会话。管理页面不会暴露任何歌词内容，只会修改索引。
-    </p>
   </section>
 </main>
 ''';
@@ -84,12 +78,11 @@ String _dashboard({
 <main class="container container-wide page-pad">
   <section class="admin-hero">
     <div>
-      <p class="eyebrow"><span class="dot"></span>Index Console</p>
       <h1>索引管理</h1>
-      <p>查看索引快照、时间信息与运行状态，或者立即刷新 / 全量重建 AMLL 索引。</p>
+      <p>索引状态、刷新任务与更新计划。</p>
     </div>
     <div class="admin-actions">
-      ${adminKeyIsDefault ? '<span class="status-pill warn" title="通过 ADMIN_KEY 环境变量修改"><span class="dot"></span>默认密钥</span>' : '<span class="status-pill"><span class="dot"></span>自定义密钥</span>'}
+      ${adminKeyIsDefault ? '<span class="status-pill warn"><span class="dot"></span>默认密钥</span>' : '<span class="status-pill"><span class="dot"></span>自定义密钥</span>'}
       <button class="btn btn-secondary" type="button" id="refresh-release">
         ${uiIcon('refresh')}<span>更新索引</span>
       </button>
@@ -109,7 +102,7 @@ String _dashboard({
       <div class="stat-sub" id="stat-entries-sub">状态 ${_escape(indexState)}</div>
     </article>
     <article class="stat-card">
-      <div class="stat-label">${uiIcon('layers')}音源覆盖</div>
+      <div class="stat-label">${uiIcon('layers')}音源</div>
       <div class="stat-value" id="stat-sources">—</div>
       <div class="stat-sub" id="stat-sources-sub">等待读取索引信息</div>
     </article>
@@ -119,7 +112,7 @@ String _dashboard({
       <div class="stat-sub" id="stat-uptime-sub">服务启动时间</div>
     </article>
     <article class="stat-card">
-      <div class="stat-label">${uiIcon('server')}歌词缓存</div>
+      <div class="stat-label">${uiIcon('server')}缓存</div>
       <div class="stat-value" id="stat-cache">—</div>
       <div class="stat-sub" id="stat-cache-sub">按需下载的 TTML</div>
     </article>
@@ -154,7 +147,7 @@ String _dashboard({
       </div>
       <div class="schedule-grid">
         <label class="field schedule-toggle">
-          <span class="switch-label">按计划自动刷新索引</span>
+          <span class="switch-label">自动刷新索引</span>
           <span class="switch">
             <input type="checkbox" id="auto-refresh">
             <span class="switch-track"><span class="switch-thumb"></span></span>
@@ -190,10 +183,10 @@ String _dashboard({
       <div class="schedule-actions">
         <span class="schedule-next" id="schedule-next">—</span>
         <button class="btn btn-secondary btn-sm" type="button" id="save-settings">
-          ${uiIcon('check')}<span>保存计划</span>
+          ${uiIcon('check')}<span>保存</span>
         </button>
       </div>
-      <p class="panel-note" id="schedule-note">自动更新只刷新索引元数据，不会预先下载歌词正文；TTML 仍然按需拉取并缓存。</p>
+      <p class="panel-note" id="schedule-note">尚未运行自动更新。</p>
     </section>
 
     <section class="panel">
@@ -236,8 +229,8 @@ String _dashboard({
   </div>
 
   <div class="admin-footer">
-    <span><span class="live-dot"></span><span id="live-state">每 5 秒自动更新</span></span>
-    <span>管理 API 需要 <code style="font-family:var(--font-mono)">X-Admin-Key</code> 或登录会话 · <a href="/docs">接口文档</a></span>
+    <span><span class="live-dot"></span><span id="live-state">每 5 秒刷新</span></span>
+    <span>管理 API 支持 <code style="font-family:var(--font-mono)">X-Admin-Key</code> · <a href="/docs">接口文档</a></span>
   </div>
 </main>
 
@@ -245,7 +238,7 @@ String _dashboard({
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rebuild-title">
     <div class="dialog-icon">${uiIcon('alert')}</div>
     <h3 id="rebuild-title">全量重建索引？</h3>
-    <p>会下载 AMLL TTML DB（约 300MB）并在本机解析全部元数据，耗时取决于网络与磁盘。重建期间搜索仍使用当前索引，完成前不会中断服务。</p>
+    <p>将下载 AMLL TTML DB（约 300MB）并在本机重建索引。重建期间搜索使用当前索引。</p>
     <div class="dialog-actions">
       <button class="btn btn-secondary" type="button" id="rebuild-cancel">取消</button>
       <button class="btn btn-primary" type="button" id="rebuild-confirm">开始重建</button>
@@ -407,7 +400,7 @@ String get adminJs => r'''
     const totalEntries = Number(index.entries) || 0;
 
     els.entries.textContent = formatNumber(totalEntries);
-    els.entriesSub.textContent = index.ready ? '索引已就绪 · 可搜索' : ('状态：' + stateLabel(index.state));
+    els.entriesSub.textContent = index.ready ? '索引已就绪' : ('状态：' + stateLabel(index.state));
     els.sources.textContent = String(sources.filter((item) => Number(item.entries) > 0).length || Object.keys(counts).length);
     const sourceBits = sources.filter((item) => Number(item.entries) > 0)
       .slice(0, 3).map((item) => L.sourceShort(item.id) + ' ' + formatNumber(item.entries));
@@ -418,7 +411,7 @@ String get adminJs => r'''
     const cacheFiles = Number(cache.ttmlFiles) || 0;
     const cacheBytes = Number(cache.ttmlBytes) || 0;
     els.cache.textContent = formatNumber(cacheFiles);
-    els.cacheSub.textContent = formatBytes(cacheBytes) + ' · 触发后按需缓存';
+    els.cacheSub.textContent = formatBytes(cacheBytes);
 
     els.indexReady.innerHTML = index.ready
       ? '<span class="status-pill" style="padding:3px 8px"><span class="dot"></span>索引就绪</span>'
@@ -447,8 +440,8 @@ String get adminJs => r'''
       row('服务时间', dateValue(server.now)) +
       row('监听端口', val(server.port)) +
       row('对外地址', val(server.publicBaseUrl, '未设置')) +
-      row('API 鉴权', server.authEnabled ? 'Token 已启用' : '未启用（开放）') +
-      row('管理密钥', server.adminKeyIsDefault ? '默认密钥 · 建议修改' : '自定义密钥') +
+      row('API 鉴权', server.authEnabled ? '已启用' : '未启用') +
+      row('管理密钥', server.adminKeyIsDefault ? '默认密钥' : '自定义密钥') +
       row('限流', Number(server.rateLimitPerMinute) + ' 次 / 分钟') +
       row('上游地址', val(server.rawBase)) +
       row('镜像前缀', val(server.mirrorPrefix, '未设置')) +
@@ -524,7 +517,7 @@ String get adminJs => r'''
       els.scheduleState.textContent = '已启用';
       els.scheduleNext.innerHTML = schedule.nextRunAt
         ? '下次运行 <strong>' + escapeHtml(formatDate(schedule.nextRunAt)) + '</strong> · ' + escapeHtml(relativeTime(schedule.nextRunAt))
-        : '已启用，等待排程';
+        : '已启用，等待下次运行';
     } else {
       els.scheduleState.textContent = '已关闭';
       els.scheduleNext.innerHTML = '自动更新已关闭';
@@ -532,9 +525,9 @@ String get adminJs => r'''
     const last = settings.lastRunAt
       ? '最近运行 ' + escapeHtml(formatDate(settings.lastRunAt)) + ' · ' + escapeHtml(relativeTime(settings.lastRunAt)) +
         (settings.lastResult ? ' · ' + escapeHtml(settings.lastResult) : '')
-      : '尚未运行过自动更新';
-    els.scheduleNote.textContent = last + '。自动更新只刷新索引元数据，不会预先下载歌词正文。';
-    els.liveState.textContent = running ? '任务进行中 · 每 2 秒刷新状态' : '每 5 秒自动更新';
+      : '尚未运行自动更新';
+    els.scheduleNote.textContent = last + '。';
+    els.liveState.textContent = running ? '任务进行中 · 每 2 秒刷新' : '每 5 秒刷新';
 
     if (running) startFastPoll();
     else stopFastPoll();
@@ -550,12 +543,12 @@ String get adminJs => r'''
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         state.redirecting = true;
-        toast('管理会话已过期，请重新验证', 'error');
+        toast('登录已过期', 'error');
         setTimeout(() => { location.href = '/admin'; }, 700);
         return;
       }
       els.liveState.textContent = '状态读取失败：' + (error.message || '未知错误');
-      toast(error.message || '无法读取索引状态', 'error');
+      toast(error.message || '读取状态失败', 'error');
     } finally {
       state.loading = false;
     }
@@ -578,7 +571,7 @@ String get adminJs => r'''
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       }, { source });
-      toast(source === 'amll-db' ? '全量重建已开始' : '索引更新已开始');
+      toast(source === 'amll-db' ? '重建已开始' : '更新已开始');
       await loadStatus();
       startFastPoll();
     } catch (error) {
@@ -602,7 +595,7 @@ String get adminJs => r'''
       state.dirty = false;
       els.saveSettings.classList.add('btn-secondary');
       els.saveSettings.classList.remove('btn-primary');
-      toast('更新计划已保存');
+      toast('计划已保存');
       await loadStatus();
     } catch (error) {
       toast(error.message || '保存失败', 'error');
