@@ -132,8 +132,8 @@ TTML 正文首次请求时从 AMLL TTML DB 拉取，之后写入 `CACHE_DIR/ttml
 推送 `v*` 标签会构建 `linux/amd64` 与 `linux/arm64` 镜像：
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置
