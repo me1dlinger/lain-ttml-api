@@ -23,6 +23,7 @@
   const formatDateShort = L.formatDateShort;
 
   // Edit these two constants when forking to another account/repository.
+  const INDEX_API = 'https://api.github.com/repos/me1dlinger/lain-ttml-api/commits/main';
   const INDEX_URLS = [
     'https://raw.githubusercontent.com/me1dlinger/lain-ttml-api/main/data/amll-index.json.gz',
     'https://cdn.jsdelivr.net/gh/me1dlinger/lain-ttml-api@main/data/amll-index.json.gz',
@@ -143,13 +144,30 @@
     emptyEl.hidden = false;
   }
 
+  async function indexUrls() {
+    const urls = [];
+    try {
+      const response = await fetchWithTimeout(INDEX_API, 8000, 'no-cache');
+      if (response.ok) {
+        const commit = await response.json();
+        if (commit && commit.sha) {
+          urls.push('https://cdn.jsdelivr.net/gh/me1dlinger/lain-ttml-api@' +
+            commit.sha + '/data/amll-index.json.gz');
+        }
+      }
+    } catch (_) {
+      // Fall back to the branch URLs below.
+    }
+    return urls.concat(INDEX_URLS);
+  }
+
   async function loadIndex() {
     setStatus('warn', '索引加载中');
     metaEl.textContent = '正在加载索引';
     try {
       let payload = null;
       let lastError = null;
-      for (const url of INDEX_URLS) {
+      for (const url of await indexUrls()) {
         try {
           payload = await fetchIndex(url);
           break;
