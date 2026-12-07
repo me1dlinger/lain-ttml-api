@@ -71,10 +71,12 @@
   };
   const ttmlCache = new Map();
 
-  function fetchWithTimeout(url, timeout) {
+  function fetchWithTimeout(url, timeout, cache) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeout);
-    return fetch(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
+    const options = { signal: controller.signal };
+    if (cache) options.cache = cache;
+    return fetch(url, options).finally(() => clearTimeout(timer));
   }
 
   async function decodeIndex(buffer) {
@@ -90,7 +92,7 @@
   }
 
   async function fetchIndex(url) {
-    const response = await fetchWithTimeout(url, 20000);
+    const response = await fetchWithTimeout(url, 20000, 'no-cache');
     if (!response.ok) {
       throw new Error('HTTP ' + response.status);
     }

@@ -79,6 +79,10 @@ Open <http://localhost:8383>.
 | `/docs?raw=1` | Raw Markdown |
 | `/health` | Service and index status |
 
+Static version: <https://me1dlinger.github.io/lain-ttml-api/>. Search, preview,
+copy and download only; no `/api/*` or `/admin`. Deployment and app access notes:
+[site/README.md](site/README.md).
+
 ## API
 
 | Method | Path | Description |

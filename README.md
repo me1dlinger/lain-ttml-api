@@ -78,6 +78,9 @@ dart run bin/lain_ttml_api.dart
 | `/docs?raw=1` | 原始 Markdown |
 | `/health` | 服务与索引状态 |
 
+静态版：<https://me1dlinger.github.io/lain-ttml-api/>。只有搜索、预览、复制与下载，
+没有 `/api/*` 和 `/admin`；部署与外部应用接入见 [site/README.md](site/README.md)。
+
 ## API
 
 | 方法 | 路径 | 说明 |
