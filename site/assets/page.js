@@ -147,7 +147,17 @@
     setStatus('warn', '索引加载中');
     metaEl.textContent = '正在加载索引';
     try {
-      const payload = await Promise.any(INDEX_URLS.map(fetchIndex));
+      let payload = null;
+      let lastError = null;
+      for (const url of INDEX_URLS) {
+        try {
+          payload = await fetchIndex(url);
+          break;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      if (!payload) throw lastError || new Error('索引不可用');
       state.entries = payload.entries.map(entryFromJson);
       state.builtAt = payload.builtAt || null;
       state.sourceCommit = payload.sourceCommit || '';

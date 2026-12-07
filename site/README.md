@@ -37,8 +37,10 @@ There is no `/api/search` or `/api/ttml` on GitHub Pages. Pages only serves
 static HTML, CSS and JavaScript. An app can consume the same public files
 directly:
 
-- Index: `https://cdn.jsdelivr.net/gh/me1dlinger/lain-ttml-api@main/data/amll-index.json.gz`
-  (gzip; CORS `*`). Unzip it and run the search locally.
+- Index: `https://raw.githubusercontent.com/me1dlinger/lain-ttml-api/main/data/amll-index.json.gz`
+  (gzip; CORS `*`). Unzip it and run the search locally. The jsDelivr copy
+  `https://cdn.jsdelivr.net/gh/me1dlinger/lain-ttml-api@main/data/amll-index.json.gz`
+  is a fallback, but branch caches may be stale.
 - TTML: `https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main/<ttmlPath>`
   (CORS `*`), where `ttmlPath` is the field in the index entry.
 
