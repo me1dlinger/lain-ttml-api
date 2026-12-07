@@ -923,6 +923,43 @@ kbd {
 .schedule-next { color: var(--text-tertiary); font-size: 11.5px; }
 .schedule-next strong { color: var(--text); font-weight: 600; }
 .panel-note { margin: 0; padding-top: 12px; color: var(--text-tertiary); font-size: 11.5px; line-height: 1.5; border-top: 1px solid var(--line); }
+.log-panel { margin-top: 18px; }
+.log-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.log-filters .input { flex: 1 1 220px; min-width: 160px; }
+.log-filters .select-wrap { flex: 0 0 auto; }
+.log-filters .field-select { min-width: 118px; padding: 9px 32px 9px 12px; }
+.log-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.log-table { width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.log-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  color: var(--text-tertiary);
+  background: var(--panel-soft);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.log-table td { padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.log-table tbody tr:last-child td { border-bottom: 0; }
+.log-table tbody tr:hover td { background: var(--panel-muted); }
+.log-time { color: var(--text-secondary); white-space: nowrap; font: 11px/1.45 var(--font-mono); }
+.log-method { color: var(--text-secondary); font: 10.5px/1.4 var(--font-mono); font-weight: 650; }
+.log-path { color: var(--text); font: 11px/1.45 var(--font-mono); word-break: break-all; }
+.log-query { display: block; margin-top: 2px; color: var(--text-tertiary); font: 10px/1.4 var(--font-mono); word-break: break-all; }
+.log-ip { color: var(--text-secondary); font: 11px/1.45 var(--font-mono); white-space: nowrap; }
+.log-status { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px; font: 10.5px/1.3 var(--font-mono); font-weight: 650; }
+.log-status.ok { background: var(--success-weak); color: var(--success); }
+.log-status.bad { background: var(--danger-weak); color: var(--danger); }
+.log-duration { color: var(--text-secondary); font: 11px/1.45 var(--font-mono); white-space: nowrap; }
+.log-duration.slow { color: var(--warning); }
+.log-empty { padding: 34px 16px !important; color: var(--text-tertiary); text-align: center; }
+.log-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 12px; color: var(--text-tertiary); font-size: 11.5px; }
+.log-pager { display: flex; gap: 8px; }
 .admin-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: 24px; color: var(--text-tertiary); font-size: 11.5px; }
 .live-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--success); margin-right: 6px; box-shadow: 0 0 0 3px var(--success-weak); }
 

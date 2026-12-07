@@ -25,7 +25,7 @@ TTML preview, download API and an index console. No frontend build step.
 
 - Search by title, artist, album or source ID.
 - Word-level TTML preview in the browser: playback, raw view, copy and download.
-- Key-protected `/admin` for index, cache, jobs and schedules.
+- Key-protected `/admin` for index, cache, jobs, schedules and request logs.
 - Index available at startup, with manual refresh, scheduling and full rebuild.
 
 ## Quick start
@@ -114,6 +114,9 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `AMLL_RAW_BASE` | AMLL TTML DB raw URL | TTML upstream |
 | `AMLL_MIRROR_PREFIX` | empty | Upstream mirror prefix |
 | `AMLL_FALLBACK_BASES` | jsDelivr (default AMLL source) | Fallback upstream bases; `none` disables |
+| `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | Request log database |
+| `REQUEST_LOG_ENABLED` | `true` | Record API requests |
+| `REQUEST_LOG_RETENTION_DAYS` | `30` | Log retention days; `0` keeps all |
 | `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | Admin settings file |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
@@ -141,8 +144,8 @@ under `CACHE_DIR/ttml`; concurrent requests are coalesced. Each fetch has a hard
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images:
 
 ```sh
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 Images are pushed to Docker Hub (`meidlinger1024/lain-ttml-api`). Set

@@ -24,7 +24,7 @@
 
 - 按歌名、艺人、专辑或音源 ID 搜索 AMLL 索引。
 - 浏览器内预览逐词时间轴，支持播放、原文切换、复制和下载。
-- 管理密钥保护的 `/admin`：索引、缓存、更新任务与计划。
+- 管理密钥保护的 `/admin`：索引、缓存、更新任务、计划与请求日志。
 - 索引随服务启动，支持手动刷新、定时更新和全量重建。
 
 ## 快速开始
@@ -112,6 +112,9 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `AMLL_RAW_BASE` | AMLL TTML DB raw 地址 | TTML 上游 |
 | `AMLL_MIRROR_PREFIX` | 空 | 上游镜像前缀 |
 | `AMLL_FALLBACK_BASES` | jsDelivr（默认 AMLL 源） | 备用上游 base，`none` 关闭 |
+| `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | 请求日志数据库 |
+| `REQUEST_LOG_ENABLED` | `true` | 是否记录 API 请求 |
+| `REQUEST_LOG_RETENTION_DAYS` | `30` | 日志保留天数，`0` 不清理 |
 | `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址 |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | 管理设置持久化 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
@@ -136,8 +139,8 @@ TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功
 推送 `v*` 标签会构建 `linux/amd64` 与 `linux/arm64` 镜像：
 
 ```sh
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.1.0
+git push origin v1.1.0
 ```
 
 推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置

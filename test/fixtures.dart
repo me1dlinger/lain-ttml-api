@@ -27,6 +27,7 @@ AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
   amllDbZipUrl: 'https://example.invalid/amll-db.zip',
   adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
   adminKey: testAdminKey,
+  requestLogPath: p.join(dir.path, 'requests.sqlite3'),
 );
 
 /// Builds a store from fixture entries, using a temporary directory as the
@@ -65,6 +66,7 @@ Future<IndexStore> storeWith(
     adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
     adminKey: testAdminKey,
     ttmlFallbackBases: fallbackBases,
+    requestLogPath: p.join(dir.path, 'requests.sqlite3'),
   );
   final store = IndexStore(config: config, autoRefresh: false);
   await store.start();

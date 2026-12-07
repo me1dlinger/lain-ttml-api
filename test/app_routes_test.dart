@@ -22,6 +22,7 @@ void main() {
             TtmlFetchResult(200, '<tt>ok</tt>'.codeUnits),
       ),
     );
+    await api.start();
   });
 
   Future<Response> get(String path, {String? cookie}) async => api.handler(
@@ -225,7 +226,7 @@ void main() {
       expect(index['snapshotBytes'], greaterThan(0));
       expect(index['loadedAt'], isNotNull);
       final server = payload['server'] as Map<dynamic, dynamic>;
-      expect(server['version'], '1.0.2');
+      expect(server['version'], '1.1.0');
       expect(server['uptimeSeconds'], isA<int>());
       expect(server['startedAt'], isNotNull);
       expect(server['adminKeyIsDefault'], isFalse);
@@ -290,6 +291,36 @@ void main() {
     expect(logout.statusCode, 200);
     expect(logout.headers['set-cookie'], contains('Max-Age=0'));
   });
+
+  test(
+    'API requests are recorded and available in the admin log API',
+    () async {
+      await getJson('/api/search?title=晴天');
+      final cookie = await login();
+      final body = await getJson('/api/admin/logs?limit=10', cookie: cookie);
+      final payload = body['body'] as Map<dynamic, dynamic>;
+      final items = payload['items'] as List<dynamic>;
+      expect(
+        items.any(
+          (item) => (item as Map<dynamic, dynamic>)['path'] == '/api/search',
+        ),
+        isTrue,
+      );
+      expect(
+        items.every(
+          (item) =>
+              (item as Map<dynamic, dynamic>)['path'] != '/api/admin/logs',
+        ),
+        isTrue,
+      );
+      final filtered = await getJson(
+        '/api/admin/logs?q=search&status=2xx&method=GET&ok=true',
+        cookie: cookie,
+      );
+      final filteredPayload = filtered['body'] as Map<dynamic, dynamic>;
+      expect(filteredPayload['total'], greaterThanOrEqualTo(1));
+    },
+  );
 
   test('a key from X-Admin-Key also opens the admin API', () async {
     final response = await api.handler(

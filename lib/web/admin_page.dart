@@ -228,6 +228,77 @@ String _dashboard({
     </section>
   </div>
 
+  <section class="panel log-panel">
+    <div class="panel-head">
+      <h2>请求日志</h2>
+      <span class="hint" id="log-summary">—</span>
+    </div>
+    <div class="log-filters">
+      <input class="input" id="log-q" type="search" autocomplete="off"
+             placeholder="路径 / IP / 查询词">
+      <span class="select-wrap">
+        <select class="field-select" id="log-status">
+          <option value="">全部状态</option>
+          <option value="2xx">2xx</option>
+          <option value="3xx">3xx</option>
+          <option value="4xx">4xx</option>
+          <option value="5xx">5xx</option>
+        </select>
+        ${uiIcon('chevron')}
+      </span>
+      <span class="select-wrap">
+        <select class="field-select" id="log-method">
+          <option value="">全部方法</option>
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+          <option value="PUT">PUT</option>
+          <option value="DELETE">DELETE</option>
+        </select>
+        ${uiIcon('chevron')}
+      </span>
+      <span class="select-wrap">
+        <select class="field-select" id="log-ok">
+          <option value="">全部结果</option>
+          <option value="true">成功</option>
+          <option value="false">失败</option>
+        </select>
+        ${uiIcon('chevron')}
+      </span>
+      <span class="select-wrap">
+        <select class="field-select" id="log-window">
+          <option value="">全部时间</option>
+          <option value="60">最近 1 小时</option>
+          <option value="1440">最近 24 小时</option>
+          <option value="10080">最近 7 天</option>
+        </select>
+        ${uiIcon('chevron')}
+      </span>
+      <button class="btn btn-secondary btn-sm" type="button" id="log-refresh">刷新</button>
+    </div>
+    <div class="log-table-wrap">
+      <table class="log-table">
+        <thead>
+          <tr>
+            <th>时间</th>
+            <th>方法</th>
+            <th>接口</th>
+            <th>IP</th>
+            <th>状态</th>
+            <th>耗时</th>
+          </tr>
+        </thead>
+        <tbody id="log-rows"></tbody>
+      </table>
+    </div>
+    <div class="log-footer">
+      <span id="log-count">—</span>
+      <div class="log-pager">
+        <button class="btn btn-secondary btn-sm" type="button" id="log-prev" disabled>上一页</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="log-next" disabled>下一页</button>
+      </div>
+    </div>
+  </section>
+
   <div class="admin-footer">
     <span><span class="live-dot"></span><span id="live-state">每 5 秒刷新</span></span>
     <span>管理 API 支持 <code style="font-family:var(--font-mono)">X-Admin-Key</code> · <a href="/docs">接口文档</a></span>
@@ -334,7 +405,10 @@ String get adminJs => r'''
     redirecting: false,
     dirty: false,
     fastTimer: null,
-    lastJobState: null
+    lastJobState: null,
+    logOffset: 0,
+    logTotal: 0,
+    logLoading: false
   };
 
   const els = {
@@ -351,7 +425,11 @@ String get adminJs => r'''
     autoRefresh: $('#auto-refresh'), interval: $('#interval-hours'), source: $('#schedule-source'),
     scheduleState: $('#schedule-state'), scheduleNext: $('#schedule-next'), scheduleNote: $('#schedule-note'),
     saveSettings: $('#save-settings'), refreshRelease: $('#refresh-release'), rebuild: $('#rebuild'),
-    logout: $('#logout'), dialog: $('#rebuild-dialog'), liveState: $('#live-state')
+    logout: $('#logout'), dialog: $('#rebuild-dialog'), liveState: $('#live-state'),
+    logQ: $('#log-q'), logStatus: $('#log-status'), logMethod: $('#log-method'),
+    logOk: $('#log-ok'), logWindow: $('#log-window'), logRefresh: $('#log-refresh'),
+    logRows: $('#log-rows'), logCount: $('#log-count'), logSummary: $('#log-summary'),
+    logPrev: $('#log-prev'), logNext: $('#log-next')
   };
 
   function row(key, valueHtml, options) {
@@ -536,6 +614,85 @@ String get adminJs => r'''
     else stopFastPoll();
   }
 
+  function logParams() {
+    const params = { limit: 50, offset: state.logOffset };
+    const q = els.logQ.value.trim();
+    if (q) params.q = q;
+    if (els.logStatus.value) params.status = els.logStatus.value;
+    if (els.logMethod.value) params.method = els.logMethod.value;
+    if (els.logOk.value) params.ok = els.logOk.value;
+    const minutes = Number(els.logWindow.value);
+    if (minutes) params.since = new Date(Date.now() - minutes * 60000).toISOString();
+    return params;
+  }
+
+  function renderLogs(data) {
+    const items = Array.isArray(data.items) ? data.items : [];
+    const summary = data.summary || {};
+    const total = Number(data.total) || 0;
+    state.logTotal = total;
+    if (data.enabled === false) {
+      els.logSummary.textContent = '未启用';
+      els.logRows.innerHTML = '<tr><td class="log-empty" colspan="6">请求日志未启用</td></tr>';
+      els.logCount.textContent = '未启用';
+      els.logPrev.disabled = true;
+      els.logNext.disabled = true;
+      return;
+    }
+    els.logSummary.textContent = total
+      ? '共 ' + formatNumber(total) + ' 条 · 成功率 ' + Number(summary.successRate || 0) + '% · 平均 ' +
+        Math.round(Number(summary.avgDurationMs || 0)) + 'ms'
+      : '共 0 条';
+    if (!items.length) {
+      els.logRows.innerHTML = '<tr><td class="log-empty" colspan="6">没有匹配的请求</td></tr>';
+    } else {
+      els.logRows.innerHTML = items.map((item) => {
+        const ok = item.ok === true;
+        const duration = Number(item.durationMs) || 0;
+        const path = escapeHtml(item.path || '');
+        const query = item.query ? '<span class="log-query">?' + escapeHtml(item.query) + '</span>' : '';
+        return '<tr>' +
+          '<td class="log-time">' + escapeHtml(L.formatDateShort(item.createdAt)) + '</td>' +
+          '<td class="log-method">' + escapeHtml(item.method || '') + '</td>' +
+          '<td><span class="log-path">' + path + '</span>' + query + '</td>' +
+          '<td class="log-ip">' + escapeHtml(item.ip || '') + '</td>' +
+          '<td><span class="log-status ' + (ok ? 'ok' : 'bad') + '">' + escapeHtml(String(item.status)) + '</span></td>' +
+          '<td class="log-duration' + (duration > 1000 ? ' slow' : '') + '">' + formatNumber(duration) + ' ms</td>' +
+          '</tr>';
+      }).join('');
+    }
+    const start = total === 0 ? 0 : state.logOffset + 1;
+    const end = Math.min(state.logOffset + 50, total);
+    els.logCount.textContent = total ? '第 ' + formatNumber(start) + '–' + formatNumber(end) + ' 条 / 共 ' + formatNumber(total) + ' 条' : '共 0 条';
+    els.logPrev.disabled = state.logOffset <= 0;
+    els.logNext.disabled = state.logOffset + 50 >= total;
+  }
+
+  async function loadLogs() {
+    if (state.logLoading || state.redirecting) return;
+    state.logLoading = true;
+    try {
+      const data = await requestJSON('/api/admin/logs', null, logParams());
+      renderLogs(data);
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        state.redirecting = true;
+        toast('登录已过期', 'error');
+        setTimeout(() => { location.href = '/admin'; }, 700);
+        return;
+      }
+      els.logSummary.textContent = '读取失败';
+      toast(error.message || '请求日志读取失败', 'error');
+    } finally {
+      state.logLoading = false;
+    }
+  }
+
+  function resetLogs() {
+    state.logOffset = 0;
+    loadLogs();
+  }
+
   async function loadStatus() {
     if (state.loading || state.redirecting) return;
     state.loading = true;
@@ -650,7 +807,32 @@ String get adminJs => r'''
     }
   });
 
+  let logDebounce = null;
+  els.logQ.addEventListener('input', () => {
+    clearTimeout(logDebounce);
+    logDebounce = setTimeout(resetLogs, 350);
+  });
+  els.logQ.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      resetLogs();
+    }
+  });
+  [els.logStatus, els.logMethod, els.logOk, els.logWindow].forEach((element) => {
+    element.addEventListener('change', resetLogs);
+  });
+  els.logRefresh.addEventListener('click', loadLogs);
+  els.logPrev.addEventListener('click', () => {
+    state.logOffset = Math.max(0, state.logOffset - 50);
+    loadLogs();
+  });
+  els.logNext.addEventListener('click', () => {
+    state.logOffset += 50;
+    loadLogs();
+  });
+
   loadStatus();
+  loadLogs();
   setInterval(loadStatus, 5000);
 })();
 ''';

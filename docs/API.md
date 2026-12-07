@@ -134,6 +134,7 @@ curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/st
 | GET/PUT | `/api/admin/settings` | 自动更新计划（需管理会话或 `X-Admin-Key`） |
 | POST | `/api/admin/index/refresh` | 立即刷新索引（需管理会话或 `X-Admin-Key`） |
 | GET | `/api/admin/index/status` | 索引 / 服务 / 缓存 / 任务 / 计划状态 |
+| GET | `/api/admin/logs` | API 请求日志（过滤 / 分页 / 汇总） |
 
 ---
 
@@ -330,7 +331,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.0.2", "startedAt": "...", "now": "...",
+    "server": { "version": "1.1.0", "startedAt": "...", "now": "...",
                 "uptimeSeconds": 42, "port": 8383, "authEnabled": false,
                 "adminKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
@@ -375,6 +376,56 @@ Body（字段均可选）：
 已有刷新在跑时返回 `409`。刷新回归属索引的 `/health` 的 `job` 字段。
 
 ---
+
+### GET /api/admin/logs
+
+返回 SQLite 中的 API 请求日志。日志只记录 `/api/*`，不记录 `/api/admin/*` 与页面。
+日志数据库默认位于 `CACHE_DIR/requests.sqlite3`，可用 `REQUEST_LOG_PATH` 修改。
+
+| 参数 | 说明 |
+| --- | --- |
+| `limit` | 每页条数，1–200，默认 50 |
+| `offset` | 偏移，默认 0 |
+| `q` | 匹配 path / IP / query 子串 |
+| `status` | `2xx`–`5xx` 或具体状态码 |
+| `method` | `GET` / `POST` / `PUT` / `DELETE` / `OPTIONS` |
+| `ok` | `true` / `false` |
+| `since` | ISO-8601 时间，只返回此时间之后的记录 |
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "body": {
+    "enabled": true,
+    "items": [
+      {
+        "id": 42,
+        "createdAt": "2026-12-07T10:00:00.000Z",
+        "method": "GET",
+        "path": "/api/search",
+        "query": "q=晴天",
+        "ip": "192.168.1.20",
+        "status": 200,
+        "ok": true,
+        "durationMs": 18,
+        "userAgent": "Mozilla/5.0"
+      }
+    ],
+    "total": 1,
+    "limit": 50,
+    "offset": 0,
+    "summary": {
+      "total": 1,
+      "success": 1,
+      "failed": 0,
+      "successRate": 100.0,
+      "avgDurationMs": 18.0,
+      "maxDurationMs": 18
+    }
+  }
+}
+```
 
 ## 9. GET /health、GET /api/stats — 状态
 

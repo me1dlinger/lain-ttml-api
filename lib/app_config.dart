@@ -24,6 +24,9 @@ class AppConfig {
     required this.adminSettingsPath,
     this.adminKey = defaultAdminKey,
     this.ttmlFallbackBases = const [],
+    required this.requestLogPath,
+    this.requestLogEnabled = true,
+    this.requestLogRetentionDays = 30,
   });
 
   /// The key that opens `/admin` and the `/api/admin/*` endpoints.
@@ -99,6 +102,14 @@ class AppConfig {
             ? const ['https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main']
             : const [],
       ),
+      requestLogPath: read('REQUEST_LOG_PATH', '$cacheDir/requests.sqlite3'),
+      requestLogEnabled: !{
+        '0',
+        'false',
+        'no',
+        'off',
+      }.contains(read('REQUEST_LOG_ENABLED', 'true').toLowerCase()),
+      requestLogRetentionDays: readInt('REQUEST_LOG_RETENTION_DAYS', 30),
     );
   }
 
@@ -148,6 +159,15 @@ class AppConfig {
   /// Extra raw bases tried in parallel when the primary upstream is slow or
   /// unavailable. Empty disables the fallback.
   final List<String> ttmlFallbackBases;
+
+  /// SQLite database for API request logs.
+  final String requestLogPath;
+
+  /// Whether request logging is enabled.
+  final bool requestLogEnabled;
+
+  /// How long request log rows are kept. Zero or negative keeps all rows.
+  final int requestLogRetentionDays;
 
   bool get authEnabled => username.isNotEmpty || password.isNotEmpty;
 

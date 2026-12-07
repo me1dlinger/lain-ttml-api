@@ -14,6 +14,7 @@ import 'service/index_scheduler.dart';
 import 'service/index_store.dart';
 import 'service/index_updater.dart';
 import 'service/rate_limiter.dart';
+import 'service/request_log.dart';
 import 'service/search_service.dart';
 import 'service/token_auth.dart';
 import 'service/ttml_service.dart';
@@ -36,6 +37,7 @@ class LainTtmlApi {
     this.updater,
     this.adminAuth,
     this.loginLimiter,
+    this.requestLog,
   );
 
   factory LainTtmlApi({
@@ -48,6 +50,7 @@ class LainTtmlApi {
     IndexUpdater? updater,
     AdminAuth? adminAuth,
     RateLimiter? loginLimiter,
+    RequestLogStore? requestLog,
   }) {
     final indexStore = store ?? IndexStore(config: config);
     final adminSettings =
@@ -74,6 +77,13 @@ class LainTtmlApi {
           ),
       adminAuth ?? AdminAuth(key: config.adminKey),
       loginLimiter ?? RateLimiter(limit: 10),
+      requestLog ??
+          (config.requestLogEnabled && config.requestLogPath.isNotEmpty
+              ? RequestLogStore(
+                  file: File(config.requestLogPath),
+                  retentionDays: config.requestLogRetentionDays,
+                )
+              : null),
     );
   }
 
@@ -87,6 +97,7 @@ class LainTtmlApi {
   final IndexUpdater updater;
   final AdminAuth adminAuth;
   final RateLimiter loginLimiter;
+  final RequestLogStore? requestLog;
 
   IndexScheduler? _scheduler;
 
@@ -95,6 +106,7 @@ class LainTtmlApi {
   Future<void> start() async {
     await settingsStore.load();
     await store.start();
+    await requestLog?.open();
     _scheduler = IndexScheduler(updater: updater, settingsStore: settingsStore)
       ..reschedule();
   }
@@ -102,6 +114,7 @@ class LainTtmlApi {
   void dispose() {
     _scheduler?.dispose();
     store.dispose();
+    requestLog?.close();
   }
 
   Handler get handler {
@@ -157,6 +170,10 @@ class LainTtmlApi {
         '/api/admin/index/status',
         (Request request) => _adminGuarded(request, _adminStatus),
       )
+      ..get(
+        '/api/admin/logs',
+        (Request request) => _adminGuarded(request, _adminLogs),
+      )
       ..get('/api/search', (Request request) => _guarded(request, _search))
       ..get('/api/resolve', (Request request) => _guarded(request, _resolve))
       ..get(
@@ -171,6 +188,7 @@ class LainTtmlApi {
       );
     return const Pipeline()
         .addMiddleware(_cors())
+        .addMiddleware(_requestLogging())
         .addMiddleware(_errors())
         .addHandler(router.call);
   }
@@ -242,7 +260,7 @@ class LainTtmlApi {
     return _html(
       renderDocsPage(
         markdown: markdown,
-        version: '1.0.2',
+        version: '1.1.0',
         indexEntries: store.length,
       ),
     );
@@ -281,7 +299,7 @@ class LainTtmlApi {
     return jsonResponse(
       envelope({
         'service': 'lain-ttml-api',
-        'version': '1.0.2',
+        'version': '1.1.0',
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
         'job': updater.job.toJson(),
@@ -553,6 +571,88 @@ class LainTtmlApi {
     return jsonResponse(envelope(await _adminStatusBody()), status: 200);
   }
 
+  Future<Response> _adminLogs(Request request) async {
+    final limit = intParam(request, 'limit', fallback: 50, min: 1, max: 200);
+    final offset = intParam(
+      request,
+      'offset',
+      fallback: 0,
+      min: 0,
+      max: 1000000,
+    );
+    final q = param(request, 'q');
+    final status = param(request, 'status');
+    if (status != null &&
+        !RegExp(r'^[1-5]xx$').hasMatch(status) &&
+        int.tryParse(status) == null) {
+      return failure(400, 'status must be an HTTP code or 2xx..5xx');
+    }
+    final rawMethod = param(request, 'method')?.toUpperCase();
+    if (rawMethod != null &&
+        !const [
+          'GET',
+          'POST',
+          'PUT',
+          'DELETE',
+          'OPTIONS',
+        ].contains(rawMethod)) {
+      return failure(400, 'method must be an HTTP method');
+    }
+    bool? ok;
+    final rawOk = param(request, 'ok');
+    if (rawOk != null) {
+      if (const ['1', 'true', 'yes'].contains(rawOk.toLowerCase())) {
+        ok = true;
+      } else if (const ['0', 'false', 'no'].contains(rawOk.toLowerCase())) {
+        ok = false;
+      } else {
+        return failure(400, 'ok must be true or false');
+      }
+    }
+    DateTime? since;
+    final rawSince = param(request, 'since');
+    if (rawSince != null) {
+      since = DateTime.tryParse(rawSince);
+      if (since == null) {
+        return failure(400, 'since must be an ISO-8601 timestamp');
+      }
+    }
+    if (requestLog == null) {
+      return jsonResponse(
+        envelope({
+          'enabled': false,
+          'items': const [],
+          'total': 0,
+          'limit': limit,
+          'offset': offset,
+          'summary': {
+            'total': 0,
+            'success': 0,
+            'failed': 0,
+            'successRate': 0.0,
+            'avgDurationMs': 0.0,
+            'maxDurationMs': 0,
+          },
+        }),
+        status: 200,
+      );
+    }
+    return jsonResponse(
+      envelope(
+        requestLog!.query(
+          limit: limit,
+          offset: offset,
+          q: q,
+          status: status,
+          method: rawMethod,
+          ok: ok,
+          since: since,
+        ),
+      ),
+      status: 200,
+    );
+  }
+
   /// Everything the admin dashboard shows. Kept in one place so the page and
   /// any script call the same status shape.
   Future<Map<String, Object?>> _adminStatusBody() async {
@@ -565,7 +665,7 @@ class LainTtmlApi {
       'index': _indexInfo(),
       'server': {
         'service': 'lain-ttml-api',
-        'version': '1.0.2',
+        'version': '1.1.0',
         'startedAt': _startedAt.toIso8601String(),
         'now': now.toIso8601String(),
         'uptimeSeconds': now.difference(_startedAt).inSeconds,
@@ -583,6 +683,9 @@ class LainTtmlApi {
         'platform': Platform.operatingSystem,
         'dartVersion': Platform.version.split(' ').first,
         'cacheDir': config.cacheDir,
+        'requestLogEnabled': requestLog?.enabled ?? false,
+        'requestLogPath': config.requestLogPath,
+        'requestLogRetentionDays': config.requestLogRetentionDays,
       },
       'cache': {
         'ttmlFiles': cache.files,
@@ -697,6 +800,65 @@ class LainTtmlApi {
         },
       );
     };
+  }
+
+  Middleware _requestLogging() {
+    return (inner) => (request) async {
+      final path = request.requestedUri.path;
+      final shouldLog =
+          path.startsWith('/api/') && !path.startsWith('/api/admin/');
+      final watch = Stopwatch()..start();
+      Response response;
+      try {
+        response = await inner(request);
+      } catch (_) {
+        watch.stop();
+        _writeRequestLog(request, 500, watch.elapsedMilliseconds);
+        rethrow;
+      }
+      watch.stop();
+      if (shouldLog) {
+        _writeRequestLog(
+          request,
+          response.statusCode,
+          watch.elapsedMilliseconds,
+        );
+      }
+      return response;
+    };
+  }
+
+  void _writeRequestLog(Request request, int status, int durationMs) {
+    final log = requestLog;
+    if (log == null || !log.enabled) {
+      return;
+    }
+    final path = request.requestedUri.path;
+    if (!path.startsWith('/api/') || path.startsWith('/api/admin/')) {
+      return;
+    }
+    final params =
+        Map<String, String>.from(request.requestedUri.queryParameters)
+          ..remove('token')
+          ..remove('key');
+    var query = params.isEmpty ? '' : Uri(queryParameters: params).query;
+    if (query.length > 500) {
+      query = query.substring(0, 500);
+    }
+    try {
+      log.record(
+        at: DateTime.now(),
+        method: request.method,
+        path: path,
+        query: query,
+        ip: clientAddress(request),
+        status: status,
+        durationMs: durationMs,
+        userAgent: request.headers['user-agent'] ?? '',
+      );
+    } catch (e) {
+      stderr.writeln('[lain-ttml-api] request log failed: $e');
+    }
   }
 
   Middleware _errors() {
