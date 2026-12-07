@@ -260,7 +260,7 @@ class LainTtmlApi {
     return _html(
       renderDocsPage(
         markdown: markdown,
-        version: '1.1.0',
+        version: '1.1.1',
         indexEntries: store.length,
       ),
     );
@@ -299,7 +299,7 @@ class LainTtmlApi {
     return jsonResponse(
       envelope({
         'service': 'lain-ttml-api',
-        'version': '1.1.0',
+        'version': '1.1.1',
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
         'job': updater.job.toJson(),
@@ -665,7 +665,7 @@ class LainTtmlApi {
       'index': _indexInfo(),
       'server': {
         'service': 'lain-ttml-api',
-        'version': '1.1.0',
+        'version': '1.1.1',
         'startedAt': _startedAt.toIso8601String(),
         'now': now.toIso8601String(),
         'uptimeSeconds': now.difference(_startedAt).inSeconds,

@@ -144,8 +144,8 @@ under `CACHE_DIR/ttml`; concurrent requests are coalesced. Each fetch has a hard
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images:
 
 ```sh
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 Images are pushed to Docker Hub (`meidlinger1024/lain-ttml-api`). Set

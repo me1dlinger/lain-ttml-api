@@ -139,8 +139,8 @@ TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功
 推送 `v*` 标签会构建 `linux/amd64` 与 `linux/arm64` 镜像：
 
 ```sh
-git tag v1.1.0
-git push origin v1.1.0
+git tag v1.1.1
+git push origin v1.1.1
 ```
 
 推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置

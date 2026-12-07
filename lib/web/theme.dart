@@ -350,6 +350,66 @@ kbd {
   color: var(--text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.02);
 }
+.dropdown { position: relative; }
+.dropdown-trigger {
+  appearance: none;
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 38px;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+}
+.dropdown-trigger:hover { border-color: var(--line-strong); }
+.dropdown-trigger:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-weak); outline: none; }
+.dropdown-trigger svg { width: 13px; height: 13px; flex: none; color: var(--text-tertiary); transition: transform 0.18s var(--ease); }
+.dropdown.open .dropdown-trigger svg { transform: rotate(180deg); }
+.dropdown-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  min-width: 100%;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--sheet-shadow);
+  max-height: 260px;
+  overflow: auto;
+}
+.dropdown.open .dropdown-menu { display: block; }
+.dropdown-option {
+  appearance: none;
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.dropdown-option:hover { background: var(--panel-muted); }
+.dropdown-option.active { background: var(--accent-weak); color: var(--accent); font-weight: 600; }
+.field .dropdown { width: 100%; }
+.log-filters .dropdown { flex: 0 0 auto; }
+.log-filters .dropdown-trigger { min-width: 118px; }
 .switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .switch-track {
@@ -950,7 +1010,7 @@ kbd {
 .log-time { color: var(--text-secondary); white-space: nowrap; font: 11px/1.45 var(--font-mono); }
 .log-method { color: var(--text-secondary); font: 10.5px/1.4 var(--font-mono); font-weight: 650; }
 .log-path { color: var(--text); font: 11px/1.45 var(--font-mono); word-break: break-all; }
-.log-query { display: block; margin-top: 2px; color: var(--text-tertiary); font: 10px/1.4 var(--font-mono); word-break: break-all; }
+.log-query { display: block; max-width: 520px; margin-top: 2px; color: var(--text-tertiary); font: 10px/1.4 var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-ip { color: var(--text-secondary); font: 11px/1.45 var(--font-mono); white-space: nowrap; }
 .log-status { display: inline-flex; align-items: center; padding: 3px 7px; border-radius: 999px; font: 10.5px/1.3 var(--font-mono); font-weight: 650; }
 .log-status.ok { background: var(--success-weak); color: var(--success); }

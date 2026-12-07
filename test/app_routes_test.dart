@@ -226,7 +226,7 @@ void main() {
       expect(index['snapshotBytes'], greaterThan(0));
       expect(index['loadedAt'], isNotNull);
       final server = payload['server'] as Map<dynamic, dynamic>;
-      expect(server['version'], '1.1.0');
+      expect(server['version'], '1.1.1');
       expect(server['uptimeSeconds'], isA<int>());
       expect(server['startedAt'], isNotNull);
       expect(server['adminKeyIsDefault'], isFalse);

@@ -155,29 +155,11 @@ String _dashboard({
         </label>
         <label class="field">
           <span class="field-label">间隔</span>
-          <span class="select-wrap">
-            <select class="field-select" id="interval-hours">
-              <option value="1">每 1 小时</option>
-              <option value="3">每 3 小时</option>
-              <option value="6">每 6 小时</option>
-              <option value="12">每 12 小时</option>
-              <option value="24">每 24 小时</option>
-              <option value="72">每 3 天</option>
-              <option value="168">每 7 天</option>
-              <option value="720">每 30 天</option>
-            </select>
-            ${uiIcon('chevron')}
-          </span>
+          ${_dropdown(id: 'interval-hours', value: '24', ariaLabel: '自动刷新间隔', options: const {'1': '每 1 小时', '3': '每 3 小时', '6': '每 6 小时', '12': '每 12 小时', '24': '每 24 小时', '72': '每 3 天', '168': '每 7 天', '720': '每 30 天'})}
         </label>
         <label class="field schedule-source-field">
           <span class="field-label">数据源</span>
-          <span class="select-wrap">
-            <select class="field-select" id="schedule-source">
-              <option value="release">预构建索引（Release，快）</option>
-              <option value="amll-db">AMLL TTML DB 全量重建（慢）</option>
-            </select>
-            ${uiIcon('chevron')}
-          </span>
+          ${_dropdown(id: 'schedule-source', value: 'release', ariaLabel: '索引数据源', options: const {'release': '预构建索引（Release，快）', 'amll-db': 'AMLL TTML DB 全量重建（慢）'})}
         </label>
       </div>
       <div class="schedule-actions">
@@ -236,43 +218,10 @@ String _dashboard({
     <div class="log-filters">
       <input class="input" id="log-q" type="search" autocomplete="off"
              placeholder="路径 / IP / 查询词">
-      <span class="select-wrap">
-        <select class="field-select" id="log-status">
-          <option value="">全部状态</option>
-          <option value="2xx">2xx</option>
-          <option value="3xx">3xx</option>
-          <option value="4xx">4xx</option>
-          <option value="5xx">5xx</option>
-        </select>
-        ${uiIcon('chevron')}
-      </span>
-      <span class="select-wrap">
-        <select class="field-select" id="log-method">
-          <option value="">全部方法</option>
-          <option value="GET">GET</option>
-          <option value="POST">POST</option>
-          <option value="PUT">PUT</option>
-          <option value="DELETE">DELETE</option>
-        </select>
-        ${uiIcon('chevron')}
-      </span>
-      <span class="select-wrap">
-        <select class="field-select" id="log-ok">
-          <option value="">全部结果</option>
-          <option value="true">成功</option>
-          <option value="false">失败</option>
-        </select>
-        ${uiIcon('chevron')}
-      </span>
-      <span class="select-wrap">
-        <select class="field-select" id="log-window">
-          <option value="">全部时间</option>
-          <option value="60">最近 1 小时</option>
-          <option value="1440">最近 24 小时</option>
-          <option value="10080">最近 7 天</option>
-        </select>
-        ${uiIcon('chevron')}
-      </span>
+      ${_dropdown(id: 'log-status', ariaLabel: '状态码筛选', options: const {'': '全部状态', '2xx': '2xx', '3xx': '3xx', '4xx': '4xx', '5xx': '5xx'})}
+      ${_dropdown(id: 'log-method', ariaLabel: '请求方法筛选', options: const {'': '全部方法', 'GET': 'GET', 'POST': 'POST', 'PUT': 'PUT', 'DELETE': 'DELETE'})}
+      ${_dropdown(id: 'log-ok', ariaLabel: '成功状态筛选', options: const {'': '全部结果', 'true': '成功', 'false': '失败'})}
+      ${_dropdown(id: 'log-window', ariaLabel: '时间范围筛选', options: const {'': '全部时间', '60': '最近 1 小时', '1440': '最近 24 小时', '10080': '最近 7 天'})}
       <button class="btn btn-secondary btn-sm" type="button" id="log-refresh">刷新</button>
     </div>
     <div class="log-table-wrap">
@@ -317,6 +266,34 @@ String _dashboard({
   </div>
 </div>
 ''';
+
+String _dropdown({
+  required String id,
+  required Map<String, String> options,
+  String value = '',
+  String? ariaLabel,
+}) {
+  final selectedKey = options.containsKey(value) ? value : options.keys.first;
+  final selectedLabel = options[selectedKey]!;
+  final items = options.entries.map((entry) {
+    final active = entry.key == selectedKey;
+    return '<button class="dropdown-option${active ? ' active' : ''}" type="button"'
+        ' role="option" data-value="${_escape(entry.key)}"'
+        ' aria-selected="${active ? 'true' : 'false'}">'
+        '${_escape(entry.value)}</button>';
+  }).join();
+  return '''
+<div class="dropdown" data-dropdown>
+  <input type="hidden" id="$id" value="${_escape(selectedKey)}">
+  <button class="dropdown-trigger" type="button" aria-haspopup="listbox"
+          aria-expanded="false"${ariaLabel == null ? '' : ' aria-label="${_escape(ariaLabel)}"'}>
+    <span class="dropdown-label">${_escape(selectedLabel)}</span>
+    ${uiIcon('chevron')}
+  </button>
+  <div class="dropdown-menu" role="listbox" hidden>$items</div>
+</div>
+''';
+}
 
 String _compact(int value) {
   if (value >= 10000) {
@@ -591,8 +568,8 @@ String get adminJs => r'''
       els.autoRefresh.checked = !!settings.autoRefresh;
       const interval = Number(settings.intervalHours);
       const known = $$('#interval-hours option').some((option) => Number(option.value) === interval);
-      if (known) els.interval.value = String(interval);
-      els.source.value = settings.source === 'amll-db' ? 'amll-db' : 'release';
+      if (known) setDropdownValue(els.interval, String(interval));
+      setDropdownValue(els.source, settings.source === 'amll-db' ? 'amll-db' : 'release');
     }
     if (schedule.enabled) {
       els.scheduleState.textContent = '已启用';
@@ -612,6 +589,52 @@ String get adminJs => r'''
 
     if (running) startFastPoll();
     else stopFastPoll();
+  }
+
+  function syncDropdown(input) {
+    const dropdown = input.closest('.dropdown');
+    if (!dropdown) return;
+    const value = input.value;
+    const options = $$('.dropdown-option', dropdown);
+    const selected = options.find((option) => option.dataset.value === value) || options[0];
+    options.forEach((option) => {
+      const active = selected && option === selected;
+      option.classList.toggle('active', active);
+      option.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const label = dropdown.querySelector('.dropdown-label');
+    if (label && selected) label.textContent = selected.textContent;
+  }
+
+  function setDropdownValue(input, value) {
+    input.value = value;
+    syncDropdown(input);
+  }
+
+  function closeDropdowns(except) {
+    $$('.dropdown.open').forEach((dropdown) => {
+      if (dropdown === except) return;
+      dropdown.classList.remove('open');
+      const trigger = dropdown.querySelector('.dropdown-trigger');
+      const menu = dropdown.querySelector('.dropdown-menu');
+      if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      if (menu) menu.hidden = true;
+    });
+  }
+
+  function decodedQuery(query) {
+    const decode = (value) => {
+      try {
+        return decodeURIComponent(value.replace(/\+/g, ' '));
+      } catch (_) {
+        return value;
+      }
+    };
+    return String(query || '').split('&').map((part) => {
+      const index = part.indexOf('=');
+      if (index < 0) return decode(part);
+      return decode(part.slice(0, index)) + '=' + decode(part.slice(index + 1));
+    }).join('&');
   }
 
   function logParams() {
@@ -650,7 +673,10 @@ String get adminJs => r'''
         const ok = item.ok === true;
         const duration = Number(item.durationMs) || 0;
         const path = escapeHtml(item.path || '');
-        const query = item.query ? '<span class="log-query">?' + escapeHtml(item.query) + '</span>' : '';
+        const readable = decodedQuery(item.query);
+        const query = readable
+          ? '<span class="log-query" title="' + escapeHtml(readable) + '">?' + escapeHtml(readable) + '</span>'
+          : '';
         return '<tr>' +
           '<td class="log-time">' + escapeHtml(L.formatDateShort(item.createdAt)) + '</td>' +
           '<td class="log-method">' + escapeHtml(item.method || '') + '</td>' +
@@ -805,6 +831,36 @@ String get adminJs => r'''
       els.dialog.classList.remove('open');
       els.dialog.setAttribute('aria-hidden', 'true');
     }
+  });
+
+  document.addEventListener('click', (event) => {
+    const trigger = event.target.closest('.dropdown-trigger');
+    if (trigger) {
+      event.preventDefault();
+      const dropdown = trigger.closest('.dropdown');
+      const willOpen = !dropdown.classList.contains('open');
+      closeDropdowns(dropdown);
+      dropdown.classList.toggle('open', willOpen);
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      const menu = dropdown.querySelector('.dropdown-menu');
+      if (menu) menu.hidden = !willOpen;
+      return;
+    }
+    const option = event.target.closest('.dropdown-option');
+    if (option) {
+      const dropdown = option.closest('.dropdown');
+      const input = dropdown.querySelector('input[type="hidden"]');
+      if (!input) return;
+      input.value = option.dataset.value || '';
+      syncDropdown(input);
+      closeDropdowns();
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    if (!event.target.closest('.dropdown')) closeDropdowns();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeDropdowns();
   });
 
   let logDebounce = null;
