@@ -174,7 +174,8 @@ img, svg { display: block; max-width: 100%; }
 .status-pill.warn .dot { background: var(--warning); box-shadow: 0 0 0 3px var(--warning-weak); }
 .status-pill.bad .dot { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-weak); }
 .status-pill.plain { background: transparent; }
-.status-pill .pill-divider { width: 1px; height: 12px; background: var(--line-strong); }
+.status-pill .pill-divider { width: 1px; height: 12px; background: var(--line-strong); flex: none; }
+.status-snapshot { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); font-weight: 500; }
 
 /* ---------- buttons ---------- */
 .btn {
@@ -1038,7 +1039,9 @@ kbd {
   .header-inner { padding: 0 16px; gap: 10px; height: 58px; }
   .brand-text span { display: none; }
   .nav-tab { padding: 7px 10px; font-size: 12px; }
-  .header-actions .status-pill { display: none; }
+  .header-actions .status-pill { display: inline-flex; max-width: 100%; padding: 6px 9px; font-size: 10.5px; gap: 5px; }
+  .header-actions .status-pill .status-label { display: none; }
+  .header-actions .status-pill .status-snapshot { max-width: 125px; }
   .container { padding: 0 18px; }
   .page-pad { padding-top: 30px; padding-bottom: 70px; }
   .hero { padding: 38px 0 22px; }
@@ -1088,6 +1091,9 @@ kbd {
   .stat-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .stat-value { font-size: 24px; }
   .toast-stack { bottom: 18px; }
+}
+@media (max-width: 360px) {
+  .header-actions .status-pill .status-snapshot { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

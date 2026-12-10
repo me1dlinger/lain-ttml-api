@@ -118,10 +118,17 @@
     };
   }
 
-  function setStatus(tone, text, count) {
+  function setStatus(tone, text, count, withSnapshot) {
     statusEl.className = 'status-pill ' + (tone || '');
-    statusEl.innerHTML = '<span class="dot"></span>' + escapeHtml(text) +
-      (count == null ? '' : '<span class="pill-divider"></span>' + formatNumber(count) + ' 首');
+    let html = '<span class="dot"></span><span class="status-label">' + escapeHtml(text) + '</span>';
+    if (count != null) {
+      html += '<span class="pill-divider"></span>' + formatNumber(count) + ' 首';
+    }
+    if (withSnapshot && state.builtAt) {
+      html += '<span class="pill-divider"></span><span class="status-snapshot">快照 ' +
+        escapeHtml(formatDateShort(state.builtAt)) + '</span>';
+    }
+    statusEl.innerHTML = html;
   }
 
   function renderIndexMeta() {
@@ -132,10 +139,7 @@
     const sourceBits = SOURCE_ORDER.filter((source) => counts[source])
       .map((source) => '<span class="meta-item"><span class="meta-dot source-' + source + '"></span>' +
         escapeHtml(sourceLabel(source)) + ' <strong>' + formatNumber(counts[source]) + '</strong></span>');
-    $('#index-meta').innerHTML =
-      '<span class="meta-item"><strong>' + formatNumber(state.entries.length) + '</strong> 首歌词</span>' +
-      sourceBits.join('') +
-      (state.builtAt ? '<span class="meta-item">快照 ' + escapeHtml(formatDateShort(state.builtAt)) + '</span>' : '');
+    $('#index-meta').innerHTML = sourceBits.join('');
   }
 
   function showEmpty(title, message, icon) {
@@ -180,7 +184,7 @@
       state.builtAt = payload.builtAt || null;
       state.sourceCommit = payload.sourceCommit || '';
       state.ready = true;
-      setStatus('', '索引就绪', state.entries.length);
+      setStatus('', '索引就绪', state.entries.length, true);
       renderIndexMeta();
       metaEl.textContent = '输入关键词或音源 ID';
       showEmpty('输入关键词搜索', '可搜索歌名、艺人、专辑或音源 ID。');
@@ -404,26 +408,31 @@
     });
   }
 
-  function syncUrl() {
-    const params = new URLSearchParams();
-    if (state.query) params.set('q', state.query);
-    if (state.sourceId) params.set('sid', state.sourceId);
-    if (state.source) params.set('source', state.source);
-    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params.toString() : ''));
+  function resetHome() {
+    state.query = '';
+    state.sourceId = '';
+    state.searched = false;
+    state.visible = 20;
+    state.hits = 0;
+    state.groups = [];
+    state.groupMap = new Map();
+    resultsEl.innerHTML = '';
+    loadMoreBtn.hidden = true;
+    metaEl.textContent = '输入关键词或音源 ID';
+    showEmpty('输入关键词搜索', '可搜索歌名、艺人、专辑或音源 ID。');
+    if (sheet.classList.contains('open')) closePreview();
+    history.replaceState(null, '', location.pathname);
   }
 
-  function runSearch(options) {
-    const opts = options || {};
+  function runSearch() {
     if (!state.ready) {
-      toast('索引仍在加载', 'info');
       return;
     }
     const query = queryInput.value.trim();
     const sourceId = sourceIdInput.value.trim();
     const source = activeSource();
     if (!query && !sourceId) {
-      toast('输入歌名、艺人或音源 ID', 'info');
-      queryInput.focus();
+      resetHome();
       return;
     }
     state.query = query;
@@ -436,7 +445,6 @@
     const hits = search(query, sourceId, source);
     state.hits = hits.length;
     addToGroups(hits);
-    syncUrl();
     if (!state.groups.length) {
       resultsEl.innerHTML = '';
       emptyEl.hidden = false;
@@ -446,9 +454,6 @@
       return;
     }
     renderGroups(true);
-    if (opts.openFirst) {
-      openPreview(selectedItem(state.groups[0]));
-    }
   }
 
   async function getTTML(item) {
@@ -525,7 +530,7 @@
       queryInput.value = '';
       sourceIdInput.value = actionEl.dataset.id;
       setSource(actionEl.dataset.sourceKey || '');
-      runSearch({});
+      runSearch();
     }
   });
 
@@ -865,18 +870,39 @@
   // ---------- events ----------
   $('#search-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    runSearch({});
+    clearTimeout(liveTimer);
+    runSearch();
   });
   $('#source-filter').addEventListener('click', (event) => {
     const button = event.target.closest('[data-source]');
     if (!button) return;
     setSource(button.dataset.source || '');
-    if (state.searched) runSearch({});
+    if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch();
+    else resetHome();
   });
+  let liveTimer = null;
+  const scheduleSearch = () => {
+    clearTimeout(liveTimer);
+    if (!queryInput.value.trim() && !sourceIdInput.value.trim()) {
+      resetHome();
+      return;
+    }
+    liveTimer = setTimeout(runSearch, 250);
+  };
+  let composing = false;
+  queryInput.addEventListener('compositionstart', () => { composing = true; });
+  queryInput.addEventListener('compositionend', () => {
+    composing = false;
+    scheduleSearch();
+  });
+  queryInput.addEventListener('input', () => {
+    if (!composing) scheduleSearch();
+  });
+  sourceIdInput.addEventListener('input', scheduleSearch);
   sourceIdInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      runSearch({});
+      runSearch();
     }
   });
   $('#suggestions').addEventListener('click', (event) => {
@@ -885,7 +911,7 @@
     queryInput.value = chip.dataset.query;
     sourceIdInput.value = '';
     setSource('');
-    runSearch({});
+    runSearch();
   });
   loadMoreBtn.addEventListener('click', () => {
     state.visible += 20;
@@ -917,13 +943,12 @@
     }
   });
 
-  const params = new URLSearchParams(location.search);
-  if (params.get('q')) queryInput.value = params.get('q');
-  if (params.get('sid')) sourceIdInput.value = params.get('sid');
-  setSource(params.get('source') || '');
+  // A refresh always starts from a blank homepage; search is live and does
+  // not keep query state in the URL.
+  history.replaceState(null, '', location.pathname);
   loadIndex().then((ready) => {
-    if (ready && (queryInput.value.trim() || sourceIdInput.value.trim())) {
-      runSearch({ openFirst: params.get('open') === '1' });
-    }
+    if (!ready) return;
+    if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch();
+    else resetHome();
   });
 })();

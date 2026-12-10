@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="description" content="AMLL TTML DB 逐词歌词搜索、预览与下载">
 <title>Lain TTML · 歌词搜索</title>
-<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="./assets/favicon.svg?v=2" type="image/svg+xml">
 <link rel="stylesheet" href="./assets/app.css">
 </head>
 <body>
@@ -23,10 +23,6 @@
       </span>
       <span class="brand-text"><strong>Lain TTML</strong><span>Lyrics</span></span>
     </a>
-    <nav class="nav-tabs" aria-label="主导航">
-      <a class="nav-tab active" href="./" aria-current="page">搜索</a>
-      <a class="nav-tab" href="https://github.com/me1dlinger/lain-ttml-api" target="_blank" rel="noopener">GitHub</a>
-    </nav>
     <div class="header-spacer"></div>
     <div class="header-actions">
       <span class="status-pill warn" id="index-status"><span class="dot"></span>索引加载中</span>
@@ -76,11 +72,7 @@
       <button class="chip" type="button" data-query="Lemon 米津玄師">Lemon · 米津玄師</button>
       <button class="chip" type="button" data-query="孤勇者 陈奕迅">孤勇者 · 陈奕迅</button>
     </div>
-    <div class="index-meta" id="index-meta">
-      <span class="meta-item" id="index-count">加载中</span>
-      <span class="meta-item" id="index-sources"></span>
-      <span class="meta-item" id="snapshot-date"></span>
-    </div>
+    <div class="index-meta" id="index-meta"></div>
   </section>
 
   <section class="results-section" aria-live="polite">
@@ -106,7 +98,6 @@
 
 <footer class="site-footer">
   <div class="container footer-inner">
-    <span>歌词数据来自 AMLL TTML DB（CC0-1.0）· 静态页面</span>
     <nav class="footer-links" aria-label="页脚链接">
       <a href="https://github.com/me1dlinger/lain-ttml-api" target="_blank" rel="noopener">源码</a>
       <a href="https://github.com/amll-dev/amll-ttml-db" target="_blank" rel="noopener">AMLL TTML DB</a>
