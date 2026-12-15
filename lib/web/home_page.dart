@@ -240,6 +240,7 @@ String get homeJs => r'''
     groupMap: new Map(),
     loading: false,
     searched: false,
+    searchToken: 0,
     sheetItem: null,
     sheetText: '',
     view: 'visual',
@@ -259,15 +260,6 @@ String get homeJs => r'''
     });
   }
 
-  function syncUrl() {
-    const params = new URLSearchParams();
-    if (state.query) params.set('q', state.query);
-    if (state.sourceId) params.set('sid', state.sourceId);
-    if (state.source) params.set('source', state.source);
-    const next = location.pathname + (params.toString() ? '?' + params.toString() : '');
-    history.replaceState(null, '', next);
-  }
-
   function showEmpty(title, message) {
     emptyEl.innerHTML = '<div class="empty-icon">' + L.ICONS.search + '</div>' +
       '<h3>' + escapeHtml(title) + '</h3><p>' + escapeHtml(message) + '</p>';
@@ -277,6 +269,26 @@ String get homeJs => r'''
   function skeletons(count) {
     resultsEl.innerHTML = new Array(count || 4).fill('<div class="skeleton-card"></div>').join('');
     emptyEl.hidden = true;
+  }
+
+  function resetHome() {
+    state.searchToken += 1;
+    state.query = '';
+    state.sourceId = '';
+    state.searched = false;
+    state.offset = 0;
+    state.total = 0;
+    state.groups = [];
+    state.groupMap = new Map();
+    state.loading = false;
+    resultsEl.innerHTML = '';
+    resultsEl.removeAttribute('aria-busy');
+    loadMoreBtn.hidden = true;
+    metaEl.hidden = true;
+    metaEl.textContent = '';
+    showEmpty('输入关键词搜索', '可搜索歌名、艺人、专辑或音源 ID。');
+    if (sheet.classList.contains('open')) closePreview();
+    history.replaceState(null, '', location.pathname);
   }
 
   const SOURCE_ORDER = ['ncm', 'qq', 'am', 'spotify'];
@@ -415,8 +427,10 @@ String get homeJs => r'''
   function updateMeta() {
     if (!state.searched) {
       metaEl.textContent = '输入关键词或音源 ID';
+      metaEl.hidden = true;
       return;
     }
+    metaEl.hidden = false;
     let message = '共 <strong>' + formatNumber(state.total) + '</strong> 个条目，聚合为 <strong>' +
       formatNumber(state.groups.length) + '</strong> 首';
     if (state.offset < state.total) {
@@ -431,11 +445,10 @@ String get homeJs => r'''
     const sourceId = sourceIdInput.value.trim();
     const source = activeSource();
     if (!query && !sourceId) {
-      toast('输入歌名、艺人或音源 ID', 'info');
-      queryInput.focus();
+      resetHome();
       return;
     }
-    if (state.loading) return;
+    const token = ++state.searchToken;
     state.query = query;
     state.sourceId = sourceId;
     state.source = source;
@@ -450,7 +463,6 @@ String get homeJs => r'''
       resultsEl.setAttribute('aria-busy', 'true');
     }
     updateMeta();
-    syncUrl();
     try {
       const body = await requestJSON('/api/search', {}, {
         q: query || null,
@@ -459,6 +471,7 @@ String get homeJs => r'''
         limit: 20,
         offset: state.offset
       });
+      if (token !== state.searchToken) return;
       const items = body.items || [];
       state.total = body.total || 0;
       addToGroups(items);
@@ -471,10 +484,8 @@ String get homeJs => r'''
       }
       loadMoreBtn.hidden = state.offset >= state.total;
       updateMeta();
-      if (opts.openFirst && state.groups.length > 0) {
-        openPreview(selectedItem(state.groups[0]));
-      }
     } catch (error) {
+      if (token !== state.searchToken) return;
       if (opts.append && state.groups.length) {
         toast(error.message || '加载更多失败', 'error');
         return;
@@ -490,8 +501,10 @@ String get homeJs => r'''
       }
       metaEl.textContent = '请求未完成';
     } finally {
-      state.loading = false;
-      resultsEl.removeAttribute('aria-busy');
+      if (token === state.searchToken) {
+        state.loading = false;
+        resultsEl.removeAttribute('aria-busy');
+      }
     }
   }
 
@@ -557,6 +570,7 @@ String get homeJs => r'''
     } else if (action === 'download') {
       withBusy(actionEl, () => downloadItem(item));
     } else if (action === 'use-id') {
+      clearTimeout(liveTimer);
       queryInput.value = '';
       sourceIdInput.value = actionEl.dataset.id;
       setSource(actionEl.dataset.sourceKey || '');
@@ -912,22 +926,55 @@ String get homeJs => r'''
   });
 
   // ---------- input wiring ----------
+  let liveTimer = null;
+  let composing = false;
+  const scheduleSearch = () => {
+    clearTimeout(liveTimer);
+    if (!queryInput.value.trim() && !sourceIdInput.value.trim()) {
+      resetHome();
+      return;
+    }
+    liveTimer = setTimeout(() => runSearch({}), 260);
+  };
+  const startComposing = () => { composing = true; };
+  const endComposing = () => {
+    composing = false;
+    scheduleSearch();
+  };
+  queryInput.addEventListener('compositionstart', startComposing);
+  queryInput.addEventListener('compositionend', endComposing);
+  queryInput.addEventListener('input', () => {
+    if (!composing) scheduleSearch();
+  });
+  sourceIdInput.addEventListener('compositionstart', startComposing);
+  sourceIdInput.addEventListener('compositionend', endComposing);
+  sourceIdInput.addEventListener('input', () => {
+    if (!composing) scheduleSearch();
+  });
   $('#search-form').addEventListener('submit', (event) => {
     event.preventDefault();
+    clearTimeout(liveTimer);
     runSearch({});
   });
   $('#source-filter').addEventListener('click', (event) => {
     const button = event.target.closest('[data-source]');
     if (!button) return;
+    clearTimeout(liveTimer);
     setSource(button.dataset.source || '');
-    if (state.searched) runSearch({});
+    if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch({});
+    else resetHome();
   });
   sourceIdInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') { event.preventDefault(); runSearch({}); }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      clearTimeout(liveTimer);
+      runSearch({});
+    }
   });
   $('#suggestions').addEventListener('click', (event) => {
     const chip = event.target.closest('[data-query]');
     if (!chip) return;
+    clearTimeout(liveTimer);
     queryInput.value = chip.dataset.query;
     sourceIdInput.value = '';
     setSource('');
@@ -947,13 +994,8 @@ String get homeJs => r'''
     if (label) label.textContent = '快照 ' + formatDateShort(snapshot.dataset.builtAt);
   }
 
-  // Restore a search from the URL so a result is shareable.
-  const params = new URLSearchParams(location.search);
-  if (params.get('q')) queryInput.value = params.get('q');
-  if (params.get('sid')) sourceIdInput.value = params.get('sid');
-  setSource(params.get('source') || '');
-  if (queryInput.value || sourceIdInput.value) {
-    runSearch({ openFirst: params.get('open') === '1' });
-  }
+  // A refresh always starts from a blank homepage; search is live and does
+  // not keep query state in the URL.
+  history.replaceState(null, '', location.pathname);
 })();
 ''';
