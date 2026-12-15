@@ -460,6 +460,22 @@ void main() {
     expect(filteredPayload['total'], greaterThanOrEqualTo(1));
   });
 
+  test('the request log drops credentials from the query string', () async {
+    final response = await get(
+      '/api/stats?api_key=$testApiKey&token=abc&note=keep',
+      headers: keyed,
+    );
+    expect(response.statusCode, 200);
+    final rows = api.requestLog!.query(limit: 5);
+    final queries = [
+      for (final item in rows['items'] as List)
+        '${(item as Map<dynamic, dynamic>)['query']}',
+    ];
+    expect(queries.any((query) => query.contains('api_key')), isFalse);
+    expect(queries.any((query) => query.contains('token')), isFalse);
+    expect(queries.any((query) => query.contains('note=keep')), isTrue);
+  });
+
   test('the key from X-API-Key also opens the admin API', () async {
     final response = await get('/api/admin/index/status', headers: keyed);
     expect(response.statusCode, 200);

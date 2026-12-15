@@ -848,7 +848,9 @@ class LainTtmlApi {
     final params =
         Map<String, String>.from(request.requestedUri.queryParameters)
           ..remove('token')
-          ..remove('key');
+          ..remove('key')
+          ..remove('api_key')
+          ..remove('apikey');
     var query = params.isEmpty ? '' : Uri(queryParameters: params).query;
     if (query.length > 500) {
       query = query.substring(0, 500);
