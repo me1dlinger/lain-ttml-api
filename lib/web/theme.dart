@@ -1042,6 +1042,7 @@ kbd {
 .login-mark { width: 54px; height: 54px; margin: 0 auto 18px; border-radius: 16px; display: grid; place-items: center; color: #fff; background: var(--accent); box-shadow: 0 10px 26px rgba(0, 113, 227, 0.24); }
 .login-mark svg { width: 25px; height: 25px; }
 .login-card h1 { margin: 0 0 20px; font-size: 24px; font-weight: 680; letter-spacing: -0.02em; }
+.login-remember { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text-secondary); padding: 2px; cursor: pointer; }
 .login-form { display: flex; flex-direction: column; gap: 12px; text-align: left; }
 .login-form .input { padding: 13px 14px; font-size: 15px; }
 .login-error { min-height: 18px; color: var(--danger); font-size: 12px; padding: 0 2px; }
