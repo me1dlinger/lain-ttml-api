@@ -164,59 +164,6 @@
     return (safe || 'lyrics') + '.' + (ext || 'ttml');
   }
 
-  function buildQuery(path, params) {
-    const url = new URL(path, location.origin);
-    if (params) {
-      for (const [key, value] of Object.entries(params)) {
-        if (value !== null && value !== undefined && String(value).trim() !== '') {
-          url.searchParams.set(key, String(value).trim());
-        }
-      }
-    }
-    return url.pathname + url.search;
-  }
-
-  async function requestJSON(path, options, params) {
-    const response = await fetch(buildQuery(path, params), options || {});
-    let payload = null;
-    try {
-      payload = await response.json();
-    } catch (_) {
-      const error = new Error('服务返回了非 JSON 响应（HTTP ' + response.status + '）');
-      error.status = response.status;
-      throw error;
-    }
-    if (!payload || typeof payload.code !== 'number') {
-      const error = new Error('响应格式异常');
-      error.status = response.status;
-      throw error;
-    }
-    if (payload.code !== 200 && payload.code !== 202) {
-      const error = new Error(payload.msg || '请求失败');
-      error.code = payload.code;
-      error.status = response.status;
-      throw error;
-    }
-    return payload.body;
-  }
-
-  async function fetchTTML(item, apiKey) {
-    const url = buildQuery('/api/ttml/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.ttmlId), null);
-    const options = apiKey ? { headers: { 'X-API-Key': apiKey } } : undefined;
-    const response = await fetch(url, options);
-    if (!response.ok) {
-      let message = 'TTML 获取失败（HTTP ' + response.status + '）';
-      try {
-        const payload = await response.json();
-        if (payload && payload.msg) message = payload.msg;
-      } catch (_) { /* plain text or empty body */ }
-      const error = new Error(message);
-      error.status = response.status;
-      throw error;
-    }
-    return response.text();
-  }
-
   const MATCH_LABELS = {
     'source-id': '音源 ID 精确',
     'source-id-other': '跨音源 ID',
@@ -262,7 +209,7 @@
   window.Lain = {
     ICONS, $, $$, escapeHtml, formatNumber, formatBytes, formatDate, formatDateShort,
     relativeTime, formatDuration, formatUptime, toast, copyText, downloadText,
-    downloadFilename, buildQuery, requestJSON, fetchTTML, formatMatch, sourceLabel,
+    downloadFilename, formatMatch, sourceLabel,
     sourceShort, debounce, clamp, initials
   };
 })();
