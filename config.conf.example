@@ -3,8 +3,8 @@
 
 [server]
 port = 8383
-cache_dir = cache
-admin_settings = cache/admin-settings.json
+data_dir = ./data
+admin_settings = ./data/admin-settings.json
 ttml_cache_ttl_hours = 168
 
 [api]
@@ -14,7 +14,7 @@ rate_limit = 120
 
 [log]
 enabled = true
-path = cache/requests.sqlite3
+path = ./data/requests.sqlite3
 retention_days = 30
 
 [index]

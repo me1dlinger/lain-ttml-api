@@ -77,7 +77,15 @@ class AppConfig {
       ];
     }
 
-    final cacheDir = read('CACHE_DIR', 'server', 'cache_dir', 'cache');
+    // Runtime state (index, TTML cache, logs, console settings) lives in one
+    // directory. `DATA_DIR` is the name the other services use; `CACHE_DIR`
+    // stays as the older alias.
+    final cacheDir = read(
+      'DATA_DIR',
+      'server',
+      'data_dir',
+      read('CACHE_DIR', 'server', 'cache_dir', './data'),
+    );
     final rawBase = read(
       'AMLL_RAW_BASE',
       'upstream',

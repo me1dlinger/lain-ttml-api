@@ -34,7 +34,7 @@
 docker run -d --name lain-ttml-api \
   -p 8383:8383 \
   -e API_KEY=change-me \
-  -v "$PWD/lain-ttml-cache:/app/cache" \
+  -v "$PWD/lain-ttml-data:/app/data" \
   --restart unless-stopped \
   meidlinger1024/lain-ttml-api:latest
 ```
@@ -51,9 +51,10 @@ services:
     environment:
       PORT: 8383
       API_KEY: change-me
+      DATA_DIR: /app/data
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
-      - ./lain-ttml-cache:/app/cache
+      - ./lain-ttml-data:/app/data
     restart: unless-stopped
 ```
 
@@ -115,25 +116,25 @@ curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o l
 | `PORT` | `8383` | 监听端口 |
 | `API_KEY` | `admin@ttml` | 接口与页面共用的密钥 |
 | `CONFIG_FILE` | `config.conf` | INI 配置文件路径 |
-| `CACHE_DIR` | `cache` | TTML 与设置缓存目录 |
+| `DATA_DIR` | `./data`（镜像内 `/app/data`） | 索引、TTML 缓存、日志与设置的根目录 |
 | `INDEX_URL` | 本仓库 Release 资产 | 索引刷新地址 |
 | `INDEX_REFRESH_HOURS` | `6` | 索引后台刷新间隔 |
 | `TTML_CACHE_TTL_HOURS` | `168` | TTML 缓存有效期 |
 | `AMLL_RAW_BASE` | AMLL TTML DB raw 地址 | TTML 上游 |
 | `AMLL_MIRROR_PREFIX` | 空 | 上游镜像前缀 |
 | `AMLL_FALLBACK_BASES` | jsDelivr | 备用上游地址，`none` 关闭 |
-| `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | 请求日志数据库 |
+| `REQUEST_LOG_PATH` | `DATA_DIR/requests.sqlite3` | 请求日志数据库 |
 | `REQUEST_LOG_ENABLED` | `true` | 是否记录接口请求 |
 | `REQUEST_LOG_RETENTION_DAYS` | `30` | 日志保留天数，`0` 不清理 |
 | `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址；可指向可达镜像 |
-| `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | 管理设置持久化 |
+| `ADMIN_SETTINGS` | `DATA_DIR/admin-settings.json` | 管理设置持久化 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
 | `GITHUB_TOKEN` | 空 | 上游与索引请求令牌 |
 | `HTTPS_PROXY` / `HTTP_PROXY` | 空 | 上游代理 |
 
 ## 索引与缓存
 
-镜像内置 `data/amll-index.json.gz`，只含 TTML 元数据，启动即可搜索。
+镜像内置 `amll-index.json.gz`（`/app/bundle`），只含 TTML 元数据，启动即可搜索。
 
 - 服务按 `INDEX_REFRESH_HOURS` 从 `INDEX_URL` 自动刷新。
 - 快路径是**预构建索引（Release 资产）**：只下载索引快照，不用下载全量压缩包。
@@ -142,15 +143,15 @@ curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o l
 - 重建任务可在 `/admin` 点“停止”，或调用 `POST /api/admin/index/cancel`；下载阶段会立即停止；解压需等当前步骤结束，解析每 500 个文件检查一次取消。
 - `sync-index` workflow 只更新仓库内置快照与滚动 Release，不运行它服务也能正常工作。
 
-TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功的响应；成功后写入 `CACHE_DIR/ttml`。单次获取最多等待 12 秒。
+TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功的响应；成功后写入 `DATA_DIR/ttml`。单次获取最多等待 12 秒。
 
 ## 构建与发布
 
 推送 `v*` 标签构建 `linux/amd64` 与 `linux/arm64` 镜像并推送到 `meidlinger1024/lain-ttml-api`，需要仓库 Secrets 中的 `DOCKERHUB_USERNAME` 与 `DOCKERHUB_TOKEN`。镜像标签为完整版本号与 `latest`。
 
 ```sh
-git tag v1.2.1
-git push origin v1.2.1
+git tag v1.2.2
+git push origin v1.2.2
 ```
 
 ## 开发

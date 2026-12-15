@@ -26,14 +26,15 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY build/lain_ttml_api-${TARGETARCH} /app/lain_ttml_api
-COPY data/ /app/data/
+COPY data/ /app/bundle/
 COPY docs/ /app/docs/
 
-RUN chmod +x /app/lain_ttml_api
+RUN chmod +x /app/lain_ttml_api \
+    && mkdir -p /app/data
 
 ENV PORT=8383
-ENV BUNDLED_INDEX=data/amll-index.json.gz
-ENV CACHE_DIR=/app/cache
+ENV BUNDLED_INDEX=/app/bundle/amll-index.json.gz
+ENV DATA_DIR=/app/data
 ENV AMLL_RAW_BASE=https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main
 ENV INDEX_URL=https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz
 ENV RATE_LIMIT_PER_MINUTE=120
@@ -41,5 +42,7 @@ ENV API_KEY=admin@ttml
 ENV CONFIG_FILE=/app/config.conf
 
 EXPOSE 8383
+
+VOLUME ["/app/data"]
 
 ENTRYPOINT ["/app/lain_ttml_api"]

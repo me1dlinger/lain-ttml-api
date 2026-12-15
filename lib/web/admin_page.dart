@@ -441,7 +441,7 @@ String get adminJs => r'''
       row('磁盘占用', formatBytes(cacheBytes)) +
       row('内存缓存', formatNumber(cache.memoryEntries) + ' 条') +
       row('索引快照', formatBytes(index.snapshotBytes)) +
-      row('缓存目录', val(server.cacheDir || data.cacheDir));
+      row('数据目录', val(server.cacheDir || data.cacheDir));
     const perSource = cache.bySource || {};
     Object.keys(perSource).forEach((key) => {
       els.cacheInfo.insertAdjacentHTML('beforeend', row(sourceLabel(key), formatNumber(perSource[key]) + ' 个文件'));

@@ -311,7 +311,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.2.1", "startedAt": "...", "now": "...",
+    "server": { "version": "1.2.2", "startedAt": "...", "now": "...",
                 "uptimeSeconds": 42, "port": 8383, "authEnabled": true,
                 "apiKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
@@ -390,7 +390,7 @@ Body（字段均可选）：
 ### GET /api/admin/logs
 
 返回 SQLite 中的 API 请求日志。日志只记录 `/api/*`，不记录 `/api/admin/*` 与页面。
-日志数据库默认位于 `CACHE_DIR/requests.sqlite3`，可用 `REQUEST_LOG_PATH` 修改。
+日志数据库默认位于 `DATA_DIR/requests.sqlite3`，可用 `REQUEST_LOG_PATH` 修改。
 
 | 参数 | 说明 |
 | --- | --- |

@@ -34,7 +34,7 @@ Word-level lyric search and TTML delivery for [AMLL TTML DB](https://github.com/
 docker run -d --name lain-ttml-api \
   -p 8383:8383 \
   -e API_KEY=change-me \
-  -v "$PWD/lain-ttml-cache:/app/cache" \
+  -v "$PWD/lain-ttml-data:/app/data" \
   --restart unless-stopped \
   meidlinger1024/lain-ttml-api:latest
 ```
@@ -51,9 +51,10 @@ services:
     environment:
       PORT: 8383
       API_KEY: change-me
+      DATA_DIR: /app/data
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
-      - ./lain-ttml-cache:/app/cache
+      - ./lain-ttml-data:/app/data
     restart: unless-stopped
 ```
 
@@ -115,25 +116,25 @@ Environment variables override the config file, which overrides defaults. The co
 | `PORT` | `8383` | Listen port |
 | `API_KEY` | `admin@ttml` | Key shared by the API and the pages |
 | `CONFIG_FILE` | `config.conf` | INI config path |
-| `CACHE_DIR` | `cache` | TTML and settings cache |
+| `DATA_DIR` | `./data` (`/app/data` in the image) | Root of the index, TTML cache, logs and settings |
 | `INDEX_URL` | Release asset of this repository | Index refresh source |
 | `INDEX_REFRESH_HOURS` | `6` | Background index refresh interval |
 | `TTML_CACHE_TTL_HOURS` | `168` | TTML cache lifetime |
 | `AMLL_RAW_BASE` | AMLL TTML DB raw URL | TTML upstream |
 | `AMLL_MIRROR_PREFIX` | empty | Upstream mirror prefix |
 | `AMLL_FALLBACK_BASES` | jsDelivr | Fallback upstreams, `none` disables |
-| `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | Request log database |
+| `REQUEST_LOG_PATH` | `DATA_DIR/requests.sqlite3` | Request log database |
 | `REQUEST_LOG_ENABLED` | `true` | Record API requests |
 | `REQUEST_LOG_RETENTION_DAYS` | `30` | Log retention, `0` keeps everything |
 | `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download URL; point it at a reachable mirror |
-| `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | Persisted console settings |
+| `ADMIN_SETTINGS` | `DATA_DIR/admin-settings.json` | Persisted console settings |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
 | `GITHUB_TOKEN` | empty | Token for upstream and index requests |
 | `HTTPS_PROXY` / `HTTP_PROXY` | empty | Upstream proxy |
 
 ## Index and cache
 
-The image bundles `data/amll-index.json.gz` with TTML metadata only, so search works at startup.
+The image bundles `amll-index.json.gz` (`/app/bundle`) with TTML metadata only, so search works at startup.
 
 - The service refreshes from `INDEX_URL` every `INDEX_REFRESH_HOURS`.
 - The fast path is the **prebuilt index (Release asset)**: a snapshot download, no full archive.
@@ -142,15 +143,15 @@ The image bundles `data/amll-index.json.gz` with TTML metadata only, so search w
 - Stop a rebuild from `/admin`, or call `POST /api/admin/index/cancel`. The download stops immediately; extraction finishes the current step, and parsing checks for cancellation every 500 files.
 - The `sync-index` workflow only updates the bundled snapshot and the rolling release; the service runs without it.
 
-TTML bodies are fetched from the primary upstream and the fallback mirrors in parallel, first success wins, and are then cached in `CACHE_DIR/ttml`. A single fetch waits at most 12 seconds.
+TTML bodies are fetched from the primary upstream and the fallback mirrors in parallel, first success wins, and are then cached in `DATA_DIR/ttml`. A single fetch waits at most 12 seconds.
 
 ## Build and release
 
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images and pushes them to `meidlinger1024/lain-ttml-api`; the repository needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Images are tagged with the full version and `latest`.
 
 ```sh
-git tag v1.2.1
-git push origin v1.2.1
+git tag v1.2.2
+git push origin v1.2.2
 ```
 
 ## Development

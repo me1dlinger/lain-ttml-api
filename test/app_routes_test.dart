@@ -7,6 +7,7 @@ import 'package:lain_ttml_api/service/admin_settings.dart';
 import 'package:lain_ttml_api/service/index_updater.dart';
 import 'package:lain_ttml_api/service/ttml_service.dart';
 import 'package:lain_ttml_api/service/upstream.dart';
+import 'package:lain_ttml_api/shared/service_info.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -158,7 +159,7 @@ void main() {
     expect(body['code'], 200);
     final payload = body['body'] as Map<dynamic, dynamic>;
     expect(payload['status'], 'ok');
-    expect(payload['version'], '1.2.1');
+    expect(payload['version'], serviceVersion);
     expect((payload['index'] as Map<dynamic, dynamic>)['ready'], isTrue);
   });
 
@@ -434,7 +435,7 @@ void main() {
     expect(index['snapshotBytes'], greaterThan(0));
     expect(index['loadedAt'], isNotNull);
     final server = payload['server'] as Map<dynamic, dynamic>;
-    expect(server['version'], '1.2.1');
+    expect(server['version'], serviceVersion);
     expect(server['uptimeSeconds'], isA<int>());
     expect(server['startedAt'], isNotNull);
     expect(server['apiKeyIsDefault'], isFalse);
