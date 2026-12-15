@@ -6,27 +6,24 @@ import 'package:lain_ttml_api/model/lyric_entry.dart';
 import 'package:lain_ttml_api/service/index_store.dart';
 import 'package:path/path.dart' as p;
 
-/// The admin key used by every test that needs the console.
-const testAdminKey = 'test-admin-key';
+/// The API key used by every test that needs the API or the console.
+const testApiKey = 'test-api-key';
 
 /// A config pointed at temporary dirs, for tests that need directories.
 AppConfig testConfig(Directory dir, {String? indexUrl}) => AppConfig(
   port: 0,
+  apiKey: testApiKey,
   bundledIndexPath: p.join(dir.path, 'amll-index.json.gz'),
   indexUrl: indexUrl ?? 'http://127.0.0.1:1/never.gz',
   cacheDir: p.join(dir.path, 'cache'),
   rawBase: 'https://example.invalid/amll',
   mirrorPrefix: '',
   githubToken: '',
-  username: '',
-  password: '',
-  publicBaseUrl: '',
   rateLimitPerMinute: 120,
   ttmlCacheTtl: const Duration(hours: 1),
   indexRefreshInterval: const Duration(hours: 6),
   amllDbZipUrl: 'https://example.invalid/amll-db.zip',
   adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
-  adminKey: testAdminKey,
   requestLogPath: p.join(dir.path, 'requests.sqlite3'),
 );
 
@@ -50,21 +47,18 @@ Future<IndexStore> storeWith(
   );
   final config = AppConfig(
     port: 0,
+    apiKey: testApiKey,
     bundledIndexPath: indexFile.path,
     indexUrl: 'http://127.0.0.1:1/never.gz',
     cacheDir: p.join(dir.path, 'cache'),
     rawBase: 'https://example.invalid/amll',
     mirrorPrefix: '',
     githubToken: '',
-    username: '',
-    password: '',
-    publicBaseUrl: '',
     rateLimitPerMinute: 120,
     ttmlCacheTtl: const Duration(hours: 1),
     indexRefreshInterval: const Duration(hours: 6),
     amllDbZipUrl: 'https://example.invalid/amll-db.zip',
     adminSettingsPath: p.join(dir.path, 'admin-settings.json'),
-    adminKey: testAdminKey,
     ttmlFallbackBases: fallbackBases,
     requestLogPath: p.join(dir.path, 'requests.sqlite3'),
   );

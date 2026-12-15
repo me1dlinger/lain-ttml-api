@@ -21,11 +21,11 @@ Future<void> main(List<String> arguments) async {
     'index: ${api.store.length} entries (state: ${api.store.state})',
   );
   if (api.auth.enabled) {
-    stdout.writeln('token auth: enabled');
+    stdout.writeln('api key auth: enabled');
   }
-  if (config.adminKeyIsDefault) {
+  if (config.apiKeyIsDefault) {
     stdout.writeln(
-      'admin key: default (set ADMIN_KEY to change; /admin is key-gated)',
+      'api key: default admin@ttml (set API_KEY to change; /admin is key-gated)',
     );
   }
 

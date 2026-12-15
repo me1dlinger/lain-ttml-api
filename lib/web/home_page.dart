@@ -22,11 +22,12 @@ String renderHomePage({
       ? ''
       : ' data-built-at="${_escape(indexBuiltAt)}"';
   final sourceMeta = _sourceMeta(sourceCounts);
-  final tokenBlock = authEnabled
+  final apiKeyBlock = authEnabled
       ? '''
         <label class="field token-field">
-          <span class="field-label">Token</span>
-          <input class="input" id="token" autocomplete="off" spellcheck="false">
+          <span class="field-label">API 密钥</span>
+          <input class="input" id="api-key" type="password" autocomplete="off"
+                 spellcheck="false" placeholder="调用接口所需的密钥">
         </label>'''
       : '';
   final errorNote = indexError == null || indexError.isEmpty
@@ -83,7 +84,7 @@ ${renderHeader(active: 'home', trailing: '''
           <input class="input" id="source-id" inputmode="text" autocomplete="off"
                  spellcheck="false" placeholder="如 186016">
         </label>
-        $tokenBlock
+        $apiKeyBlock
       </div>
       <div class="search-hints">
         <button class="link-btn" type="button" id="copy-api">复制 curl</button>
@@ -230,7 +231,7 @@ String get homeJs => r'''
   const config = window.LAIN_CONFIG || {};
   const queryInput = $('#query');
   const sourceIdInput = $('#source-id');
-  const tokenInput = $('#token');
+  const apiKeyInput = $('#api-key');
   const resultsEl = $('#results');
   const emptyEl = $('#results-empty');
   const metaEl = $('#results-meta');
@@ -247,7 +248,7 @@ String get homeJs => r'''
     query: '',
     source: '',
     sourceId: '',
-    token: '',
+    apiKey: '',
     offset: 0,
     total: 0,
     groups: [],
@@ -261,18 +262,20 @@ String get homeJs => r'''
   };
   const ttmlCache = new Map();
 
-  if (tokenInput) {
-    tokenInput.value = localStorage.getItem('lainToken') || '';
-    state.token = tokenInput.value;
-    tokenInput.addEventListener('change', () => {
-      state.token = tokenInput.value.trim();
-      localStorage.setItem('lainToken', state.token);
-      toast('Token 已保存', 'success');
+  if (apiKeyInput) {
+    apiKeyInput.addEventListener('change', () => {
+      state.apiKey = apiKeyInput.value.trim();
     });
   }
 
-  function currentToken() {
-    return tokenInput ? tokenInput.value.trim() : '';
+  /// The key is kept in memory only: the console never persists it.
+  function currentApiKey() {
+    return apiKeyInput ? apiKeyInput.value.trim() : '';
+  }
+
+  function keyHeaders() {
+    const key = currentApiKey();
+    return key ? { 'X-API-Key': key } : {};
   }
 
   function activeSource() {
@@ -480,13 +483,12 @@ String get homeJs => r'''
     updateMeta();
     syncUrl();
     try {
-      const body = await requestJSON('/api/search', null, {
+      const body = await requestJSON('/api/search', { headers: keyHeaders() }, {
         q: query || null,
         sourceId: sourceId || null,
         source: source || null,
         limit: 20,
-        offset: state.offset,
-        token: currentToken() || null
+        offset: state.offset
       });
       const items = body.items || [];
       state.total = body.total || 0;
@@ -511,7 +513,7 @@ String get homeJs => r'''
       resultsEl.innerHTML = '';
       loadMoreBtn.hidden = true;
       if (error.status === 403) {
-        showEmpty('需要 Token', '在 Token 输入框中填写后重试。');
+        showEmpty('需要 API 密钥', '在 API 密钥输入框中填写后重试。');
       } else if (error.status === 503) {
         showEmpty('索引未就绪', '稍后重试。');
       } else {
@@ -527,7 +529,7 @@ String get homeJs => r'''
   async function getTTML(item) {
     const key = item.source + ':' + item.ttmlId;
     if (ttmlCache.has(key)) return ttmlCache.get(key);
-    const text = await fetchTTML(item, currentToken());
+    const text = await fetchTTML(item, currentApiKey());
     ttmlCache.set(key, text);
     return text;
   }
@@ -967,9 +969,9 @@ String get homeJs => r'''
     if (queryInput.value.trim()) params.set('q', queryInput.value.trim());
     if (sourceIdInput.value.trim()) params.set('sourceId', sourceIdInput.value.trim());
     if (activeSource()) params.set('source', activeSource());
-    if (currentToken()) params.set('token', currentToken());
     const url = location.origin + '/api/search' + (params.toString() ? '?' + params.toString() : '');
-    const ok = await copyText("curl '" + url + "'");
+    const key = currentApiKey() || '<API_KEY>';
+    const ok = await copyText("curl -H 'X-API-Key: " + key + "' '" + url + "'");
     toast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error');
   });
   document.addEventListener('keydown', (event) => {

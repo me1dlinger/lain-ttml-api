@@ -1,54 +1,66 @@
 import 'dart:io';
 
-/// Everything the server reads from the environment.
+import 'shared/service_info.dart';
+
+/// Everything the server reads from the environment and `config.conf`.
+///
+/// Precedence, highest first:
+///
+/// 1. environment variables,
+/// 2. the INI file named by `CONFIG_FILE` (default `./config.conf`),
+/// 3. the defaults in `shared/service_info.dart` and the constants below.
 ///
 /// Defaults are chosen so a plain `docker run -p 8383:8383` works: the bundled
 /// index snapshot is used, TTML files are fetched from AMLL TTML DB's raw
-/// endpoint on demand and cached, and the API is open.
+/// endpoint on demand and cached. The API key defaults to
+/// `service_info.defaultApiKey`; without it every request is rejected.
 class AppConfig {
   const AppConfig({
     required this.port,
+    required this.apiKey,
     required this.bundledIndexPath,
     required this.indexUrl,
     required this.cacheDir,
     required this.rawBase,
     required this.mirrorPrefix,
     required this.githubToken,
-    required this.username,
-    required this.password,
-    required this.publicBaseUrl,
     required this.rateLimitPerMinute,
     required this.ttmlCacheTtl,
     required this.indexRefreshInterval,
     required this.amllDbZipUrl,
     required this.adminSettingsPath,
-    this.adminKey = defaultAdminKey,
     this.ttmlFallbackBases = const [],
     required this.requestLogPath,
     this.requestLogEnabled = true,
     this.requestLogRetentionDays = 30,
   });
 
-  /// The key that opens `/admin` and the `/api/admin/*` endpoints.
-  ///
-  /// It is intentionally a fixed default so a fresh deployment has a working
-  /// admin console (the page is local-first, and the key is only useful to
-  /// someone who can reach the service). Set `ADMIN_KEY` to change it.
-  static const defaultAdminKey = 'lain-ttml-admin';
-
-  static const defaultRawBase =
-      'https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main';
+  static const defaultRawBase = defaultBaseUrl;
 
   factory AppConfig.fromEnv([Map<String, String>? environment]) {
     final env = environment ?? Platform.environment;
-    String read(String key, String fallback) {
-      final value = env[key]?.trim();
-      return value == null || value.isEmpty ? fallback : value;
+    final file = _readConfigFile(env['CONFIG_FILE']?.trim());
+
+    String read(String envKey, String section, String configKey, String fallback) {
+      final fromEnv = env[envKey]?.trim();
+      if (fromEnv != null && fromEnv.isNotEmpty) {
+        return fromEnv;
+      }
+      final fromFile = file[section]?[configKey]?.trim();
+      if (fromFile != null && fromFile.isNotEmpty) {
+        return fromFile;
+      }
+      return fallback;
     }
 
-    int readInt(String key, int fallback) {
-      final raw = env[key]?.trim();
-      return int.tryParse(raw ?? '') ?? fallback;
+    int readInt(
+      String envKey,
+      String section,
+      String configKey,
+      int fallback,
+    ) {
+      return int.tryParse(read(envKey, section, configKey, '$fallback')) ??
+          fallback;
     }
 
     List<String> readList(String key, List<String> fallback) {
@@ -65,13 +77,26 @@ class AppConfig {
       ];
     }
 
-    final cacheDir = read('CACHE_DIR', 'cache');
-    final rawBase = read('AMLL_RAW_BASE', defaultRawBase);
+    final cacheDir = read('CACHE_DIR', 'server', 'cache_dir', 'cache');
+    final rawBase = read(
+      'AMLL_RAW_BASE',
+      'upstream',
+      'base_url',
+      defaultBaseUrl,
+    );
     return AppConfig(
-      port: readInt('PORT', 8383),
-      bundledIndexPath: read('BUNDLED_INDEX', 'data/amll-index.json.gz'),
+      port: readInt('PORT', 'server', 'port', defaultPort),
+      apiKey: read('API_KEY', 'api', 'api_key', defaultApiKey),
+      bundledIndexPath: read(
+        'BUNDLED_INDEX',
+        'index',
+        'bundled_path',
+        'data/amll-index.json.gz',
+      ),
       indexUrl: read(
         'INDEX_URL',
+        'index',
+        'url',
         'https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz',
       ),
       cacheDir: cacheDir,
@@ -79,41 +104,64 @@ class AppConfig {
       // Prefix for a mirror (e.g. `https://ghproxy.net/`) that is prepended to
       // the complete upstream URL, for deployments where GitHub raw is slow or
       // blocked. Empty means "fetch GitHub raw directly".
-      mirrorPrefix: read('AMLL_MIRROR_PREFIX', ''),
-      githubToken: read('GITHUB_TOKEN', ''),
-      username: read('API_USERNAME', ''),
-      password: read('API_PASSWORD', ''),
-      publicBaseUrl: read('PUBLIC_BASE_URL', ''),
-      rateLimitPerMinute: readInt('RATE_LIMIT_PER_MINUTE', 120),
-      ttmlCacheTtl: Duration(hours: readInt('TTML_CACHE_TTL_HOURS', 168)),
-      indexRefreshInterval: Duration(hours: readInt('INDEX_REFRESH_HOURS', 6)),
+      mirrorPrefix: read('AMLL_MIRROR_PREFIX', 'upstream', 'mirror_prefix', ''),
+      githubToken: read('GITHUB_TOKEN', 'upstream', 'github_token', ''),
+      rateLimitPerMinute: readInt(
+        'RATE_LIMIT_PER_MINUTE',
+        'api',
+        'rate_limit',
+        120,
+      ),
+      ttmlCacheTtl: Duration(
+        hours: readInt('TTML_CACHE_TTL_HOURS', 'server', 'ttml_cache_ttl_hours', 168),
+      ),
+      indexRefreshInterval: Duration(
+        hours: readInt('INDEX_REFRESH_HOURS', 'index', 'refresh_hours', 6),
+      ),
       amllDbZipUrl: read(
         'AMLL_DB_ZIP_URL',
+        'index',
+        'amll_db_zip_url',
         'https://codeload.github.com/amll-dev/amll-ttml-db/zip/refs/heads/main',
       ),
       adminSettingsPath: read(
         'ADMIN_SETTINGS',
+        'server',
+        'admin_settings',
         '$cacheDir/admin-settings.json',
       ),
-      adminKey: read('ADMIN_KEY', defaultAdminKey),
       ttmlFallbackBases: readList(
         'AMLL_FALLBACK_BASES',
         rawBase == defaultRawBase
             ? const ['https://cdn.jsdelivr.net/gh/amll-dev/amll-ttml-db@main']
             : const [],
       ),
-      requestLogPath: read('REQUEST_LOG_PATH', '$cacheDir/requests.sqlite3'),
+      requestLogPath: read(
+        'REQUEST_LOG_PATH',
+        'log',
+        'path',
+        '$cacheDir/requests.sqlite3',
+      ),
       requestLogEnabled: !{
         '0',
         'false',
         'no',
         'off',
-      }.contains(read('REQUEST_LOG_ENABLED', 'true').toLowerCase()),
-      requestLogRetentionDays: readInt('REQUEST_LOG_RETENTION_DAYS', 30),
+      }.contains(read('REQUEST_LOG_ENABLED', 'log', 'enabled', 'true').toLowerCase()),
+      requestLogRetentionDays: readInt(
+        'REQUEST_LOG_RETENTION_DAYS',
+        'log',
+        'retention_days',
+        30,
+      ),
     );
   }
 
   final int port;
+
+  /// The single key that opens the API and the console. Set `API_KEY` or
+  /// `[api] api_key` to replace [defaultApiKey].
+  final String apiKey;
 
   /// The index snapshot shipped with the server; used immediately at startup,
   /// even when [indexUrl] is unreachable.
@@ -134,14 +182,6 @@ class AppConfig {
   /// Optional GitHub token for the raw request (public data, so usually empty).
   final String githubToken;
 
-  final String username;
-  final String password;
-
-  /// The public address clients use. When set, the token is computed against
-  /// it; when empty the token is accepted for the origin the request arrived
-  /// on (see `TokenAuth`).
-  final String publicBaseUrl;
-
   final int rateLimitPerMinute;
   final Duration ttmlCacheTtl;
   final Duration indexRefreshInterval;
@@ -151,10 +191,6 @@ class AppConfig {
 
   /// Where the admin page's settings (auto refresh schedule) are persisted.
   final String adminSettingsPath;
-
-  /// Key required by `/admin` and `/api/admin/*`. Defaults to
-  /// [defaultAdminKey]; set `ADMIN_KEY` to change it.
-  final String adminKey;
 
   /// Extra raw bases tried in parallel when the primary upstream is slow or
   /// unavailable. Empty disables the fallback.
@@ -169,7 +205,49 @@ class AppConfig {
   /// How long request log rows are kept. Zero or negative keeps all rows.
   final int requestLogRetentionDays;
 
-  bool get authEnabled => username.isNotEmpty || password.isNotEmpty;
+  bool get authEnabled => apiKey.isNotEmpty;
 
-  bool get adminKeyIsDefault => adminKey == defaultAdminKey;
+  bool get apiKeyIsDefault => apiKey == defaultApiKey;
+}
+
+/// Parsed `config.conf`, or an empty map when the file is absent.
+///
+/// The format is deliberately small and line-based, mirroring the INI grammar
+/// the kit documents: `[section]` headers, `key = value` pairs, `#`/`;`
+/// comments, optional matching quotes around values. Unknown keys are ignored.
+Map<String, Map<String, String>> _readConfigFile(String? configuredPath) {
+  final path = configuredPath == null || configuredPath.isEmpty
+      ? 'config.conf'
+      : configuredPath;
+  final file = File(path);
+  if (!file.existsSync()) {
+    return const {};
+  }
+  final result = <String, Map<String, String>>{};
+  var section = 'default';
+  for (final rawLine in file.readAsLinesSync()) {
+    final line = rawLine.trim();
+    if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) {
+      continue;
+    }
+    if (line.startsWith('[') && line.endsWith(']')) {
+      section = line.substring(1, line.length - 1).trim().toLowerCase();
+      continue;
+    }
+    final equals = line.indexOf('=');
+    if (equals <= 0) {
+      continue;
+    }
+    final key = line.substring(0, equals).trim().toLowerCase();
+    var value = line.substring(equals + 1).trim();
+    if (value.length >= 2) {
+      final first = value[0];
+      final last = value[value.length - 1];
+      if ((first == '"' && last == '"') || (first == "'" && last == "'")) {
+        value = value.substring(1, value.length - 1);
+      }
+    }
+    result.putIfAbsent(section, () => {})[key] = value;
+  }
+  return result;
 }

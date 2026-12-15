@@ -8,7 +8,8 @@ import 'package:shelf_router/shelf_router.dart';
 import 'app_config.dart';
 import 'model/source.dart';
 import 'router/response.dart';
-import 'service/admin_auth.dart';
+import 'shared/api_key_auth.dart';
+import 'shared/service_info.dart';
 import 'service/admin_settings.dart';
 import 'service/index_scheduler.dart';
 import 'service/index_store.dart';
@@ -16,12 +17,12 @@ import 'service/index_updater.dart';
 import 'service/rate_limiter.dart';
 import 'service/request_log.dart';
 import 'service/search_service.dart';
-import 'service/token_auth.dart';
 import 'service/ttml_service.dart';
 import 'web/admin_page.dart';
 import 'web/common_js.dart';
 import 'web/docs_page.dart';
 import 'web/home_page.dart';
+import 'web/login_page.dart';
 import 'web/theme.dart';
 
 /// The HTTP application: index + search + TTML delivery.
@@ -35,7 +36,6 @@ class LainTtmlApi {
     this.limiter,
     this.settingsStore,
     this.updater,
-    this.adminAuth,
     this.loginLimiter,
     this.requestLog,
   );
@@ -44,11 +44,10 @@ class LainTtmlApi {
     required AppConfig config,
     IndexStore? store,
     TtmlService? ttml,
-    TokenAuth? auth,
+    ApiKeyAuth? auth,
     RateLimiter? limiter,
     AdminSettingsStore? settingsStore,
     IndexUpdater? updater,
-    AdminAuth? adminAuth,
     RateLimiter? loginLimiter,
     RequestLogStore? requestLog,
   }) {
@@ -62,10 +61,9 @@ class LainTtmlApi {
       ttml ?? TtmlService(config: config, store: indexStore),
       SearchService(indexStore),
       auth ??
-          TokenAuth(
-            username: config.username,
-            password: config.password,
-            publicBaseUrl: config.publicBaseUrl,
+          ApiKeyAuth(
+            key: config.apiKey,
+            cookiePrefix: 'lain_ttml',
           ),
       limiter ?? RateLimiter(limit: config.rateLimitPerMinute),
       adminSettings,
@@ -75,7 +73,6 @@ class LainTtmlApi {
             store: indexStore,
             settingsStore: adminSettings,
           ),
-      adminAuth ?? AdminAuth(key: config.adminKey),
       loginLimiter ?? RateLimiter(limit: 10),
       requestLog ??
           (config.requestLogEnabled && config.requestLogPath.isNotEmpty
@@ -91,11 +88,10 @@ class LainTtmlApi {
   final IndexStore store;
   final TtmlService ttml;
   final SearchService search;
-  final TokenAuth auth;
+  final ApiKeyAuth auth;
   final RateLimiter limiter;
   final AdminSettingsStore settingsStore;
   final IndexUpdater updater;
-  final AdminAuth adminAuth;
   final RateLimiter loginLimiter;
   final RequestLogStore? requestLog;
 
@@ -136,43 +132,35 @@ class LainTtmlApi {
         '/assets/docs.js',
         (Request request) => _asset(docsJs, 'application/javascript'),
       )
-      ..get(
-        '/assets/favicon.svg',
-        (Request request) => Response.ok(
-          faviconSvg,
-          headers: {
-            'Content-Type': 'image/svg+xml; charset=utf-8',
-            'Cache-Control': 'public, max-age=86400',
-          },
-        ),
-      )
+      ..get('/assets/favicon.svg', _favicon)
+      ..get('/favicon.svg', _favicon)
       ..get('/', _homePage)
       ..get('/admin', _adminPage)
       ..get('/docs', _docsPage)
       ..get('/health', _health)
       ..get('/api/stats', (Request request) => _guarded(request, _stats))
-      ..post('/api/admin/login', _adminLogin)
-      ..post('/api/admin/logout', _adminLogout)
-      ..get('/api/admin/session', _adminSession)
+      ..post('/api/auth/login', _authLogin)
+      ..post('/api/auth/logout', _authLogout)
+      ..get('/api/auth/session', _authSession)
       ..get(
         '/api/admin/settings',
-        (Request request) => _adminGuarded(request, _adminGetSettings),
+        (Request request) => _authGuarded(request, _adminGetSettings),
       )
       ..put(
         '/api/admin/settings',
-        (Request request) => _adminGuarded(request, _adminPutSettings),
+        (Request request) => _authGuarded(request, _adminPutSettings),
       )
       ..post(
         '/api/admin/index/refresh',
-        (Request request) => _adminGuarded(request, _adminRefresh),
+        (Request request) => _authGuarded(request, _adminRefresh),
       )
       ..get(
         '/api/admin/index/status',
-        (Request request) => _adminGuarded(request, _adminStatus),
+        (Request request) => _authGuarded(request, _adminStatus),
       )
       ..get(
         '/api/admin/logs',
-        (Request request) => _adminGuarded(request, _adminLogs),
+        (Request request) => _authGuarded(request, _adminLogs),
       )
       ..get('/api/search', (Request request) => _guarded(request, _search))
       ..get('/api/resolve', (Request request) => _guarded(request, _resolve))
@@ -213,6 +201,14 @@ class LainTtmlApi {
     },
   );
 
+  Response _favicon(Request request) => Response.ok(
+    faviconSvg,
+    headers: {
+      'Content-Type': 'image/svg+xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=86400',
+    },
+  );
+
   Response _homePage(Request request) {
     return _html(
       renderHomePage(
@@ -227,16 +223,18 @@ class LainTtmlApi {
   }
 
   Response _adminPage(Request request) {
-    final authenticated = adminAuth.isAuthenticated(request);
-    return _html(
+    if (!auth.isAuthenticated(request)) {
+      return _html(renderLoginPage(returnTo: '/admin'));
+    }
+    final renewal = auth.renewalCookies(request);
+    final response = _html(
       renderAdminPage(
-        authenticated: authenticated,
-        adminKeyIsDefault: config.adminKeyIsDefault,
-        apiAuthEnabled: auth.enabled,
+        apiKeyIsDefault: config.apiKeyIsDefault,
         indexState: store.state,
         indexEntries: store.length,
       ),
     );
+    return renewal.isEmpty ? response : _withCookies(response, renewal);
   }
 
   Response _docsPage(Request request) {
@@ -260,7 +258,7 @@ class LainTtmlApi {
     return _html(
       renderDocsPage(
         markdown: markdown,
-        version: '1.1.1',
+        version: serviceVersion,
         indexEntries: store.length,
       ),
     );
@@ -271,6 +269,7 @@ class LainTtmlApi {
     return jsonResponse(
       envelope({
         'status': ready ? 'ok' : 'warming',
+        'version': serviceVersion,
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
         'job': updater.job.toJson(),
@@ -298,8 +297,8 @@ class LainTtmlApi {
   Future<Response> _stats(Request request) async {
     return jsonResponse(
       envelope({
-        'service': 'lain-ttml-api',
-        'version': '1.1.1',
+        'service': serviceSlug,
+        'version': serviceVersion,
         'uptimeSeconds': DateTime.now().difference(_startedAt).inSeconds,
         'index': _indexInfo(),
         'job': updater.job.toJson(),
@@ -449,7 +448,7 @@ class LainTtmlApi {
 
   // ---- admin --------------------------------------------------------------
 
-  Future<Response> _adminLogin(Request request) async {
+  Future<Response> _authLogin(Request request) async {
     final retryAfter = loginLimiter.check(clientAddress(request));
     if (retryAfter != null) {
       return failure(
@@ -457,49 +456,72 @@ class LainTtmlApi {
         'too many login attempts',
       ).change(headers: {'Retry-After': '$retryAfter'});
     }
-    String? key;
+    Object? raw;
     try {
-      final raw = jsonDecode(await request.readAsString());
-      if (raw is Map) {
-        key = raw['key']?.toString();
-      }
+      raw = jsonDecode(await request.readAsString());
     } catch (_) {
       return failure(400, 'body must be JSON');
     }
-    if (key == null || key.trim().isEmpty) {
+    if (raw is! Map) {
+      return failure(400, 'body must be a JSON object');
+    }
+    final key = raw['key']?.toString().trim() ?? '';
+    final remember = raw['remember'] == true;
+    if (key.isEmpty) {
       return failure(400, 'key is required');
     }
-    if (!adminAuth.verifyKey(key.trim())) {
-      return failure(401, 'invalid admin key');
+    if (!auth.verifyKey(key)) {
+      return failure(401, 'invalid api key');
     }
-    final session = adminAuth.issueSession();
-    final expiry = adminAuth.sessionExpiry(session);
-    return jsonResponse(
-      envelope({
-        'authenticated': true,
-        if (expiry != null) 'expiresAt': expiry.toIso8601String(),
-      }),
-      status: 200,
-    ).change(headers: {'Set-Cookie': adminAuth.setCookie(request, session)});
-  }
-
-  Future<Response> _adminLogout(Request request) async {
-    return jsonResponse(
-      envelope({'authenticated': false}),
-      status: 200,
-    ).change(headers: {'Set-Cookie': adminAuth.clearCookie()});
-  }
-
-  Future<Response> _adminSession(Request request) async {
-    final expiry = adminAuth.sessionExpiryFromRequest(request);
-    return jsonResponse(
-      envelope({
-        'authenticated': expiry != null,
-        if (expiry != null) 'expiresAt': expiry.toIso8601String(),
-      }),
-      status: 200,
+    final expiresAt = DateTime.now().add(auth.sessionTtl).toUtc();
+    return _withCookies(
+      jsonResponse(
+        envelope({
+          'authenticated': true,
+          'expiresAt': expiresAt.toIso8601String(),
+        }),
+        status: 200,
+      ),
+      auth.loginCookies(request, remember: remember),
     );
   }
+
+  Future<Response> _authLogout(Request request) async {
+    return _withCookies(
+      jsonResponse(envelope({'authenticated': false}), status: 200),
+      auth.logoutCookies(),
+    );
+  }
+
+  Future<Response> _authSession(Request request) async {
+    final expiry = auth.sessionExpiryOf(request);
+    if (expiry != null) {
+      return jsonResponse(
+        envelope({
+          'authenticated': true,
+          'expiresAt': expiry.toIso8601String(),
+        }),
+        status: 200,
+      );
+    }
+    if (auth.rememberExpiryOf(request) != null) {
+      final renewed = DateTime.now().add(auth.sessionTtl).toUtc();
+      return _withCookies(
+        jsonResponse(
+          envelope({
+            'authenticated': true,
+            'expiresAt': renewed.toIso8601String(),
+          }),
+          status: 200,
+        ),
+        auth.renewalCookies(request),
+      );
+    }
+    return jsonResponse(envelope({'authenticated': false}), status: 401);
+  }
+
+  Response _withCookies(Response response, List<String> cookies) =>
+      response.change(headers: {'set-cookie': cookies});
 
   Future<Response> _adminGetSettings(Request request) async {
     return jsonResponse(envelope(await _adminStatusBody()), status: 200);
@@ -664,17 +686,14 @@ class LainTtmlApi {
       'job': updater.job.toJson(),
       'index': _indexInfo(),
       'server': {
-        'service': 'lain-ttml-api',
-        'version': '1.1.1',
+        'service': serviceSlug,
+        'version': serviceVersion,
         'startedAt': _startedAt.toIso8601String(),
         'now': now.toIso8601String(),
         'uptimeSeconds': now.difference(_startedAt).inSeconds,
         'port': config.port,
         'authEnabled': auth.enabled,
-        'adminKeyIsDefault': config.adminKeyIsDefault,
-        'publicBaseUrl': config.publicBaseUrl.isEmpty
-            ? null
-            : config.publicBaseUrl,
+        'apiKeyIsDefault': config.apiKeyIsDefault,
         'rateLimitPerMinute': config.rateLimitPerMinute,
         'ttmlCacheTtlHours': config.ttmlCacheTtl.inHours,
         'rawBase': config.rawBase,
@@ -740,12 +759,13 @@ class LainTtmlApi {
     return body(request);
   }
 
-  Future<Response> _adminGuarded(
+  Future<Response> _authGuarded(
     Request request,
     Future<Response> Function(Request request) body,
   ) async {
-    if (!adminAuth.isAuthenticated(request)) {
-      return failure(401, 'admin authentication required');
+    final authFailure = _checkAuth(request);
+    if (authFailure != null) {
+      return authFailure;
     }
     final retryAfter = limiter.check(clientAddress(request));
     if (retryAfter != null) {
@@ -761,24 +781,8 @@ class LainTtmlApi {
     if (!auth.enabled) {
       return null;
     }
-    final provided = _providedToken(request);
-    if (provided == null || provided.isEmpty) {
-      return failure(403, 'missing token');
-    }
-    if (!auth.accepts(provided, request.requestedUri.origin)) {
-      return failure(403, 'invalid token');
-    }
-    return null;
-  }
-
-  String? _providedToken(Request request) {
-    final fromQuery = param(request, 'token');
-    if (fromQuery != null) {
-      return fromQuery;
-    }
-    final header = request.headers['authorization'];
-    if (header != null && header.toLowerCase().startsWith('bearer ')) {
-      return header.substring(header.indexOf(' ') + 1).trim();
+    if (!auth.isAuthenticated(request)) {
+      return failure(403, 'invalid api key');
     }
     return null;
   }
@@ -793,7 +797,7 @@ class LainTtmlApi {
       final response = await inner(request);
       return response.change(
         headers: {
-          ...response.headers,
+          ...response.headersAll,
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
           'Access-Control-Allow-Headers': '*',
@@ -806,7 +810,9 @@ class LainTtmlApi {
     return (inner) => (request) async {
       final path = request.requestedUri.path;
       final shouldLog =
-          path.startsWith('/api/') && !path.startsWith('/api/admin/');
+          path.startsWith('/api/') &&
+          !path.startsWith('/api/admin/') &&
+          !path.startsWith('/api/auth/');
       final watch = Stopwatch()..start();
       Response response;
       try {
@@ -834,7 +840,9 @@ class LainTtmlApi {
       return;
     }
     final path = request.requestedUri.path;
-    if (!path.startsWith('/api/') || path.startsWith('/api/admin/')) {
+    if (!path.startsWith('/api/') ||
+        path.startsWith('/api/admin/') ||
+        path.startsWith('/api/auth/')) {
       return;
     }
     final params =

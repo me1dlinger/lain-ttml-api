@@ -25,11 +25,20 @@ void main() {
     await api.start();
   });
 
-  Future<Response> get(String path, {String? cookie}) async => api.handler(
+  const keyed = {'x-api-key': testApiKey};
+
+  Future<Response> get(
+    String path, {
+    String? cookie,
+    Map<String, String>? headers,
+  }) async => api.handler(
     Request(
       'GET',
       Uri.parse('http://localhost$path'),
-      headers: cookie == null ? null : {'cookie': cookie},
+      headers: {
+        'cookie': ?cookie,
+        ...?headers,
+      },
     ),
   );
 
@@ -38,23 +47,28 @@ void main() {
     String path, {
     Object? body,
     String? cookie,
+    Map<String, String>? headers,
   }) async {
-    final headers = {'content-type': 'application/json'};
-    if (cookie != null) {
-      headers['cookie'] = cookie;
-    }
     return api.handler(
       Request(
         method,
         Uri.parse('http://localhost$path'),
         body: body == null ? null : jsonEncode(body),
-        headers: headers,
+        headers: {
+          'content-type': 'application/json',
+          'cookie': ?cookie,
+          ...?headers,
+        },
       ),
     );
   }
 
-  Future<Map<String, dynamic>> getJson(String path, {String? cookie}) async {
-    final response = await get(path, cookie: cookie);
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    String? cookie,
+    Map<String, String>? headers,
+  }) async {
+    final response = await get(path, cookie: cookie, headers: headers);
     return jsonDecode(await response.readAsString()) as Map<String, dynamic>;
   }
 
@@ -63,57 +77,101 @@ void main() {
     String path, {
     Object? body,
     String? cookie,
+    Map<String, String>? headers,
   }) async {
     final response = await sendResponse(
       method,
       path,
       body: body,
       cookie: cookie,
+      headers: headers,
     );
     return jsonDecode(await response.readAsString()) as Map<String, dynamic>;
   }
 
-  /// Logs in and returns the `Cookie` header value for authenticated requests.
-  Future<String> login() async {
+  List<String> setCookies(Response response) =>
+      response.headersAll['set-cookie'] ?? const [];
+
+  Future<String> login({bool remember = false}) async {
     final response = await sendResponse(
       'POST',
-      '/api/admin/login',
-      body: {'key': testAdminKey},
+      '/api/auth/login',
+      body: {'key': testApiKey, 'remember': remember},
     );
     expect(response.statusCode, 200);
-    final setCookie = response.headers['set-cookie'];
-    expect(setCookie, isNotNull);
-    return setCookie!.split(';').first;
+    final cookies = setCookies(response);
+    expect(cookies, isNotEmpty);
+    final session = cookies.firstWhere(
+      (cookie) => cookie.startsWith('lain_ttml_session='),
+    );
+    return session.split(';').first;
   }
 
-  test('/health reports a ready index', () async {
+  Future<String> rememberCookie() async {
+    final response = await sendResponse(
+      'POST',
+      '/api/auth/login',
+      body: {'key': testApiKey, 'remember': true},
+    );
+    final cookies = setCookies(response);
+    final remember = cookies.firstWhere(
+      (cookie) => cookie.startsWith('lain_ttml_remember='),
+    );
+    return remember.split(';').first;
+  }
+
+  test('/health reports a ready index without a key', () async {
     final body = await getJson('/health');
     expect(body['code'], 200);
     final payload = body['body'] as Map<dynamic, dynamic>;
     expect(payload['status'], 'ok');
+    expect(payload['version'], '1.2.0');
     expect((payload['index'] as Map<dynamic, dynamic>)['ready'], isTrue);
   });
 
-  test('/api/search answers an envelope with items and total', () async {
-    final body = await getJson('/api/search?title=晴天');
-    expect(body['code'], 200);
-    final payload = body['body'] as Map<dynamic, dynamic>;
-    expect(payload['total'], 2);
-    final items = payload['items'] as List<dynamic>;
-    expect(items, hasLength(2));
-    expect(
-      (items.first as Map<dynamic, dynamic>)['ttmlPath'],
-      contains('-lyrics/'),
+  test('/api/search is a 403 with the documented envelope without a key', () async {
+    final response = await get('/api/search?title=晴天');
+    expect(response.statusCode, 403);
+    final body = jsonDecode(await response.readAsString());
+    expect(body['code'], 403);
+    expect(body['msg'], 'invalid api key');
+    expect(body['body'], isNull);
+  });
+
+  test('/api/search accepts the key as header, bearer and query', () async {
+    final header = await getJson('/api/search?title=晴天', headers: keyed);
+    expect(header['code'], 200);
+    expect((header['body'] as Map<dynamic, dynamic>)['total'], 2);
+
+    final bearer = await getJson(
+      '/api/search?title=晴天',
+      headers: {'authorization': 'Bearer $testApiKey'},
     );
+    expect(bearer['code'], 200);
+
+    final query = await getJson('/api/search?title=晴天&api_key=$testApiKey');
+    expect(query['code'], 200);
+  });
+
+  test('a wrong key is rejected', () async {
+    final header = await getJson(
+      '/api/search?title=晴天',
+      headers: {'x-api-key': 'wrong'},
+    );
+    expect(header['code'], 403);
+    expect(header['msg'], 'invalid api key');
   });
 
   test('/api/search without any query is a 400', () async {
-    final body = await getJson('/api/search');
+    final body = await getJson('/api/search', headers: keyed);
     expect(body['code'], 400);
   });
 
   test('/api/resolve returns a best match with ttml urls', () async {
-    final body = await getJson('/api/resolve?source=ncm&sourceId=ncm1');
+    final body = await getJson(
+      '/api/resolve?source=ncm&sourceId=ncm1',
+      headers: keyed,
+    );
     final payload = body['body'] as Map<dynamic, dynamic>;
     final best = payload['best'] as Map<dynamic, dynamic>;
     expect(best['source'], 'ncm');
@@ -121,47 +179,42 @@ void main() {
   });
 
   test('/api/ttml serves the raw TTML with the right content type', () async {
-    final response = await get('/api/ttml/ncm/ncm1');
+    final response = await get('/api/ttml/ncm/ncm1', headers: keyed);
     expect(response.statusCode, 200);
     expect(response.headers['content-type'], contains('ttml'));
     expect(await response.readAsString(), '<tt>ok</tt>');
   });
 
   test('/api/lyric wraps the TTML in the envelope', () async {
-    final body = await getJson('/api/lyric/ncm/ncm1');
+    final body = await getJson('/api/lyric/ncm/ncm1', headers: keyed);
     final payload = body['body'] as Map<dynamic, dynamic>;
     expect(payload['ttml'], '<tt>ok</tt>');
     expect(payload['path'], 'ncm-lyrics/ncm1.ttml');
   });
 
-  test('/ serves the search page', () async {
-    final response = await get('/');
-    expect(response.statusCode, 200);
-    expect(response.headers['content-type'], contains('text/html'));
-    final html = await response.readAsString();
+  test('/ and /docs stay public', () async {
+    final home = await get('/');
+    expect(home.statusCode, 200);
+    expect(home.headers['content-type'], contains('text/html'));
+    final html = await home.readAsString();
     expect(html, contains('Lain TTML'));
     expect(html, contains('data-source="ncm"'));
+
+    final docs = await get('/docs');
+    expect(docs.statusCode, 200);
+    expect(docs.headers['content-type'], contains('text/html'));
+    final docsHtml = await docs.readAsString();
+    expect(docsHtml, contains('接口文档'));
+    expect(docsHtml, contains('id="docs-source"'));
+    expect(docsHtml, contains('/api/search'));
+
+    final raw = await get('/docs?raw=1');
+    expect(raw.statusCode, 200);
+    expect(raw.headers['content-type'], contains('text/markdown'));
+    expect(await raw.readAsString(), contains('# lain-ttml-api 接口文档'));
   });
 
-  test(
-    '/docs renders the Markdown documentation and keeps raw access',
-    () async {
-      final response = await get('/docs');
-      expect(response.statusCode, 200);
-      expect(response.headers['content-type'], contains('text/html'));
-      final html = await response.readAsString();
-      expect(html, contains('接口文档'));
-      expect(html, contains('id="docs-source"'));
-      expect(html, contains('/api/search'));
-
-      final raw = await get('/docs?raw=1');
-      expect(raw.statusCode, 200);
-      expect(raw.headers['content-type'], contains('text/markdown'));
-      expect(await raw.readAsString(), contains('# lain-ttml-api 接口文档'));
-    },
-  );
-
-  test('/assets serve the stylesheet, scripts and icon', () async {
+  test('/assets and /favicon.svg are public', () async {
     final css = await get('/assets/app.css');
     expect(css.statusCode, 200);
     expect(css.headers['content-type'], contains('text/css'));
@@ -171,78 +224,170 @@ void main() {
     expect(homeJs.statusCode, 200);
     expect(await homeJs.readAsString(), contains('/api/search'));
 
-    final favicon = await get('/assets/favicon.svg');
+    final assetFavicon = await get('/assets/favicon.svg');
+    expect(assetFavicon.statusCode, 200);
+    expect(assetFavicon.headers['content-type'], contains('image/svg+xml'));
+
+    final favicon = await get('/favicon.svg');
     expect(favicon.statusCode, 200);
-    expect(favicon.headers['content-type'], contains('image/svg+xml'));
+    expect(await favicon.readAsString(), contains('<svg'));
   });
 
-  test('/admin asks for the key before showing the console', () async {
+  test('/admin without a session renders the login page, not the console', () async {
     final response = await get('/admin');
     expect(response.statusCode, 200);
     final html = await response.readAsString();
-    expect(html, contains('管理密钥'));
+    expect(html, contains('访问密钥'));
     expect(html, contains('id="login-form"'));
+    expect(html, contains('/api/auth/login'));
     expect(html, isNot(contains('id="stat-entries"')));
   });
 
-  test('the admin key opens the console and rejects a wrong key', () async {
+  test('login rejects a wrong key with 401', () async {
     final wrong = await sendResponse(
       'POST',
-      '/api/admin/login',
+      '/api/auth/login',
       body: {'key': 'not-the-key'},
     );
     expect(wrong.statusCode, 401);
-    expect(jsonDecode(await wrong.readAsString())['msg'], 'invalid admin key');
+    expect(jsonDecode(await wrong.readAsString())['msg'], 'invalid api key');
+  });
 
-    final cookie = await login();
-    final response = await get('/admin', cookie: cookie);
+  test('login sets the session cookie and the optional remember cookie', () async {
+    final response = await sendResponse(
+      'POST',
+      '/api/auth/login',
+      body: {'key': testApiKey, 'remember': true},
+    );
     expect(response.statusCode, 200);
-    final html = await response.readAsString();
+    final body =
+        jsonDecode(await response.readAsString()) as Map<String, dynamic>;
+    expect((body['body'] as Map<dynamic, dynamic>)['authenticated'], isTrue);
+    final cookies = setCookies(response);
+    expect(cookies, hasLength(2));
+    expect(cookies.first, contains('lain_ttml_session='));
+    expect(cookies.first, contains('HttpOnly'));
+    expect(cookies.last, contains('lain_ttml_remember='));
+
+    final noRemember = await sendResponse(
+      'POST',
+      '/api/auth/login',
+      body: {'key': testApiKey, 'remember': false},
+    );
+    expect(setCookies(noRemember), hasLength(1));
+  });
+
+  test('the session cookie opens /admin and the read APIs', () async {
+    final cookie = await login();
+    final page = await get('/admin', cookie: cookie);
+    expect(page.statusCode, 200);
+    final html = await page.readAsString();
     expect(html, contains('索引管理'));
     expect(html, contains('id="stat-entries"'));
     expect(html, contains('id="rebuild-dialog"'));
+
+    final status = await getJson('/api/admin/index/status', cookie: cookie);
+    expect(status['code'], 200);
+    final search = await getJson('/api/search?title=晴天', cookie: cookie);
+    expect(search['code'], 200);
   });
 
-  test('admin APIs are closed without a session', () async {
-    final status = await getJson('/api/admin/index/status');
-    expect(status['code'], 401);
-    final settings = await getJson('/api/admin/settings');
-    expect(settings['code'], 401);
-    final refresh = await send('POST', '/api/admin/index/refresh');
-    expect(refresh['code'], 401);
+  test('/api/auth/session reports the session and 401 without one', () async {
+    final anonymous = await get('/api/auth/session');
+    expect(anonymous.statusCode, 401);
+    final anonymousBody = jsonDecode(await anonymous.readAsString());
+    expect(
+      (anonymousBody['body'] as Map<dynamic, dynamic>)['authenticated'],
+      isFalse,
+    );
+
+    final cookie = await login();
+    final session = await get('/api/auth/session', cookie: cookie);
+    expect(session.statusCode, 200);
+    final body =
+        jsonDecode(await session.readAsString()) as Map<String, dynamic>;
+    expect((body['body'] as Map<dynamic, dynamic>)['authenticated'], isTrue);
+    expect((body['body'] as Map<dynamic, dynamic>)['expiresAt'], isNotNull);
   });
 
-  test(
-    'admin status reports rich index, server, cache and schedule data',
-    () async {
-      final cookie = await login();
-      final body = await getJson('/api/admin/index/status', cookie: cookie);
-      expect(body['code'], 200);
-      final payload = body['body'] as Map<dynamic, dynamic>;
-      expect(payload['settings'], isA<Map<dynamic, dynamic>>());
-      expect(payload['job'], isA<Map<dynamic, dynamic>>());
-      final index = payload['index'] as Map<dynamic, dynamic>;
-      expect(index['entries'], 4);
-      expect(index['snapshotBytes'], greaterThan(0));
-      expect(index['loadedAt'], isNotNull);
-      final server = payload['server'] as Map<dynamic, dynamic>;
-      expect(server['version'], '1.1.1');
-      expect(server['uptimeSeconds'], isA<int>());
-      expect(server['startedAt'], isNotNull);
-      expect(server['adminKeyIsDefault'], isFalse);
-      final cache = payload['cache'] as Map<dynamic, dynamic>;
-      expect(cache['ttmlFiles'], isA<int>());
-      expect(cache['ttmlBytes'], isA<int>());
-      final schedule = payload['schedule'] as Map<dynamic, dynamic>;
-      expect(schedule['enabled'], isFalse);
-      final sources = payload['sources'] as List<dynamic>;
-      expect(sources, hasLength(4));
-      expect(
-        (sources.first as Map<dynamic, dynamic>)['label'],
-        'NetEase Cloud Music',
-      );
-    },
-  );
+  test('logout clears both cookies', () async {
+    final response = await sendResponse('POST', '/api/auth/logout');
+    expect(response.statusCode, 200);
+    final cookies = setCookies(response);
+    expect(cookies.where((cookie) => cookie.contains('Max-Age=0')), hasLength(2));
+    expect(
+      cookies.any((cookie) => cookie.startsWith('lain_ttml_session=')),
+      isTrue,
+    );
+    expect(
+      cookies.any((cookie) => cookie.startsWith('lain_ttml_remember=')),
+      isTrue,
+    );
+  });
+
+  test('tampered and expired session tokens are rejected', () async {
+    final apiKeyAuth = api.auth;
+    final expired = apiKeyAuth.issueToken(
+      const Duration(seconds: -1),
+      scope: 'session',
+    );
+    for (final cookie in [
+      'lain_ttml_session=abc.def',
+      'lain_ttml_session=$expired',
+    ]) {
+      final search = await get('/api/search?title=晴天', cookie: cookie);
+      expect(search.statusCode, 403);
+      final page = await get('/admin', cookie: cookie);
+      final html = await page.readAsString();
+      expect(html, contains('id="login-form"'));
+      expect(html, isNot(contains('id="stat-entries"')));
+    }
+  });
+
+  test('a valid remember cookie renews the session on the page response', () async {
+    final cookie = await rememberCookie();
+    final page = await get('/admin', cookie: cookie);
+    expect(page.statusCode, 200);
+    expect(await page.readAsString(), contains('id="stat-entries"'));
+    final renewed = setCookies(page);
+    expect(
+      renewed.any(
+        (value) =>
+            value.startsWith('lain_ttml_session=') &&
+            !value.contains('Max-Age=0'),
+      ),
+      isTrue,
+    );
+  });
+
+  test('the keyed admin API reports rich status', () async {
+    final cookie = await login();
+    final body = await getJson('/api/admin/index/status', cookie: cookie);
+    expect(body['code'], 200);
+    final payload = body['body'] as Map<dynamic, dynamic>;
+    expect(payload['settings'], isA<Map<dynamic, dynamic>>());
+    expect(payload['job'], isA<Map<dynamic, dynamic>>());
+    final index = payload['index'] as Map<dynamic, dynamic>;
+    expect(index['entries'], 4);
+    expect(index['snapshotBytes'], greaterThan(0));
+    expect(index['loadedAt'], isNotNull);
+    final server = payload['server'] as Map<dynamic, dynamic>;
+    expect(server['version'], '1.2.0');
+    expect(server['uptimeSeconds'], isA<int>());
+    expect(server['startedAt'], isNotNull);
+    expect(server['apiKeyIsDefault'], isFalse);
+    final cache = payload['cache'] as Map<dynamic, dynamic>;
+    expect(cache['ttmlFiles'], isA<int>());
+    expect(cache['ttmlBytes'], isA<int>());
+    final schedule = payload['schedule'] as Map<dynamic, dynamic>;
+    expect(schedule['enabled'], isFalse);
+    final sources = payload['sources'] as List<dynamic>;
+    expect(sources, hasLength(4));
+    expect(
+      (sources.first as Map<dynamic, dynamic>)['label'],
+      'NetEase Cloud Music',
+    );
+  });
 
   test('PUT /api/admin/settings saves the auto refresh schedule', () async {
     final cookie = await login();
@@ -278,58 +423,45 @@ void main() {
     expect(body['code'], 400);
   });
 
-  test('admin logout clears the session cookie', () async {
-    final cookie = await login();
-    final session = await getJson('/api/admin/session', cookie: cookie);
-    expect((session['body'] as Map<dynamic, dynamic>)['authenticated'], isTrue);
-
-    final logout = await sendResponse(
-      'POST',
-      '/api/admin/logout',
-      cookie: cookie,
-    );
-    expect(logout.statusCode, 200);
-    expect(logout.headers['set-cookie'], contains('Max-Age=0'));
+  test('admin APIs reject an anonymous request with the auth envelope', () async {
+    final status = await getJson('/api/admin/index/status');
+    expect(status['code'], 403);
+    expect(status['msg'], 'invalid api key');
+    final settings = await getJson('/api/admin/settings');
+    expect(settings['code'], 403);
+    final refresh = await send('POST', '/api/admin/index/refresh');
+    expect(refresh['code'], 403);
   });
 
-  test(
-    'API requests are recorded and available in the admin log API',
-    () async {
-      await getJson('/api/search?title=晴天');
-      final cookie = await login();
-      final body = await getJson('/api/admin/logs?limit=10', cookie: cookie);
-      final payload = body['body'] as Map<dynamic, dynamic>;
-      final items = payload['items'] as List<dynamic>;
-      expect(
-        items.any(
-          (item) => (item as Map<dynamic, dynamic>)['path'] == '/api/search',
-        ),
-        isTrue,
-      );
-      expect(
-        items.every(
-          (item) =>
-              (item as Map<dynamic, dynamic>)['path'] != '/api/admin/logs',
-        ),
-        isTrue,
-      );
-      final filtered = await getJson(
-        '/api/admin/logs?q=search&status=2xx&method=GET&ok=true',
-        cookie: cookie,
-      );
-      final filteredPayload = filtered['body'] as Map<dynamic, dynamic>;
-      expect(filteredPayload['total'], greaterThanOrEqualTo(1));
-    },
-  );
-
-  test('a key from X-Admin-Key also opens the admin API', () async {
-    final response = await api.handler(
-      Request(
-        'GET',
-        Uri.parse('http://localhost/api/admin/index/status'),
-        headers: {'x-admin-key': testAdminKey},
+  test('API requests are recorded and visible in the admin log API', () async {
+    await getJson('/api/search?title=晴天', headers: keyed);
+    final cookie = await login();
+    final body = await getJson('/api/admin/logs?limit=10', cookie: cookie);
+    final payload = body['body'] as Map<dynamic, dynamic>;
+    final items = payload['items'] as List<dynamic>;
+    expect(
+      items.any(
+        (item) => (item as Map<dynamic, dynamic>)['path'] == '/api/search',
       ),
+      isTrue,
     );
+    expect(
+      items.every(
+        (item) =>
+            (item as Map<dynamic, dynamic>)['path'] != '/api/admin/logs',
+      ),
+      isTrue,
+    );
+    final filtered = await getJson(
+      '/api/admin/logs?q=search&status=2xx&method=GET&ok=true',
+      cookie: cookie,
+    );
+    final filteredPayload = filtered['body'] as Map<dynamic, dynamic>;
+    expect(filteredPayload['total'], greaterThanOrEqualTo(1));
+  });
+
+  test('the key from X-API-Key also opens the admin API', () async {
+    final response = await get('/api/admin/index/status', headers: keyed);
     expect(response.statusCode, 200);
     final body =
         jsonDecode(await response.readAsString()) as Map<String, dynamic>;

@@ -2,23 +2,15 @@ import 'dart:convert';
 
 import 'theme.dart';
 
-/// The admin console. `/admin` renders a key gate until the browser proves it
-/// knows `ADMIN_KEY`; the dashboard itself is a thin viewer over
+/// The admin console. The server decides in `_adminPage`: a request without a
+/// valid session receives the shared login page instead of this shell, so the
+/// console never flashes before a redirect. The dashboard is a thin viewer over
 /// `/api/admin/index/status` so every number is also available to scripts.
 String renderAdminPage({
-  required bool authenticated,
-  required bool adminKeyIsDefault,
-  required bool apiAuthEnabled,
+  required bool apiKeyIsDefault,
   required String indexState,
   required int indexEntries,
 }) {
-  final body = authenticated
-      ? _dashboard(
-          adminKeyIsDefault: adminKeyIsDefault,
-          indexState: indexState,
-          indexEntries: indexEntries,
-        )
-      : _login();
   return '''
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -27,20 +19,18 @@ String renderAdminPage({
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-<title>${authenticated ? '索引管理' : '管理登录'} · Lain TTML</title>
+<title>索引管理 · Lain TTML</title>
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body>
-${renderHeader(active: 'admin', trailing: authenticated ? '''
+${renderHeader(active: 'admin', trailing: '''
   <span class="status-pill"><span class="dot"></span>已登录</span>
-''' : '''
-  <span class="status-pill plain">${uiIcon('lock')}受保护</span>
 ''')}
-$body
+${_dashboard(apiKeyIsDefault: apiKeyIsDefault, indexState: indexState, indexEntries: indexEntries)}
 ${renderFooter()}
 <div class="toast-stack" id="toast-stack"></div>
-<script>window.LAIN_ADMIN = ${_jsonForScript({'authenticated': authenticated, 'adminKeyIsDefault': adminKeyIsDefault, 'apiAuthEnabled': apiAuthEnabled, 'indexState': indexState, 'indexEntries': indexEntries})};</script>
+<script>window.LAIN_ADMIN = ${_jsonForScript({'apiKeyIsDefault': apiKeyIsDefault, 'indexState': indexState, 'indexEntries': indexEntries})};</script>
 <script src="/assets/app.js"></script>
 <script src="/assets/admin.js"></script>
 </body>
@@ -48,29 +38,8 @@ ${renderFooter()}
 ''';
 }
 
-String _login() =>
-    '''
-<main class="login-wrap">
-  <section class="login-card" id="login-card">
-    <div class="login-mark">${uiIcon('lock')}</div>
-    <h1>管理登录</h1>
-    <form class="login-form" id="login-form">
-      <label class="field">
-        <span class="field-label">管理密钥</span>
-        <input class="input" id="admin-key" type="password" autocomplete="current-password"
-               spellcheck="false" autofocus>
-      </label>
-      <div class="login-error" id="login-error"></div>
-      <button class="btn btn-primary" type="submit" id="login-button">
-        ${uiIcon('lock')}<span>登录</span>
-      </button>
-    </form>
-  </section>
-</main>
-''';
-
 String _dashboard({
-  required bool adminKeyIsDefault,
+  required bool apiKeyIsDefault,
   required String indexState,
   required int indexEntries,
 }) =>
@@ -82,7 +51,7 @@ String _dashboard({
       <p>索引状态、刷新任务与更新计划。</p>
     </div>
     <div class="admin-actions">
-      ${adminKeyIsDefault ? '<span class="status-pill warn"><span class="dot"></span>默认密钥</span>' : '<span class="status-pill"><span class="dot"></span>自定义密钥</span>'}
+      ${apiKeyIsDefault ? '<span class="status-pill warn"><span class="dot"></span>默认密钥</span>' : '<span class="status-pill"><span class="dot"></span>自定义密钥</span>'}
       <button class="btn btn-secondary" type="button" id="refresh-release">
         ${uiIcon('refresh')}<span>更新索引</span>
       </button>
@@ -250,7 +219,7 @@ String _dashboard({
 
   <div class="admin-footer">
     <span><span class="live-dot"></span><span id="live-state">每 5 秒刷新</span></span>
-    <span>管理 API 支持 <code style="font-family:var(--font-mono)">X-Admin-Key</code> · <a href="/docs">接口文档</a></span>
+    <span>管理接口使用 <code style="font-family:var(--font-mono)">X-API-Key</code> 或登录 Cookie · <a href="/docs">接口文档</a></span>
   </div>
 </main>
 
@@ -329,51 +298,6 @@ String get adminJs => r'''
   const { $, $$, escapeHtml, toast, requestJSON, formatNumber, formatBytes, formatDate,
     relativeTime, formatUptime, formatDuration, sourceLabel } = L;
   const config = window.LAIN_ADMIN || {};
-
-  // ---- login gate ----
-  if (!config.authenticated) {
-    const form = $('#login-form');
-    const input = $('#admin-key');
-    const errorEl = $('#login-error');
-    const button = $('#login-button');
-    const card = $('#login-card');
-    let busy = false;
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (busy) return;
-      const key = input.value.trim();
-      if (!key) {
-        errorEl.textContent = '请输入管理密钥';
-        input.focus();
-        return;
-      }
-      busy = true;
-      button.disabled = true;
-      errorEl.textContent = '';
-      const original = button.innerHTML;
-      button.innerHTML = '<span class="spinner" style="width:15px;height:15px;border-width:2px"></span><span>验证中…</span>';
-      try {
-        await requestJSON('/api/admin/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ key })
-        });
-        location.reload();
-      } catch (error) {
-        errorEl.textContent = error.code === 429 ? '尝试过于频繁，请稍后再试' : (error.message || '密钥不正确');
-        card.classList.remove('shake');
-        void card.offsetWidth;
-        card.classList.add('shake');
-        input.select();
-      } finally {
-        busy = false;
-        button.disabled = false;
-        button.innerHTML = original;
-      }
-    });
-    input.addEventListener('input', () => { errorEl.textContent = ''; });
-    return;
-  }
 
   // ---- dashboard ----
   const state = {
@@ -496,7 +420,7 @@ String get adminJs => r'''
       row('监听端口', val(server.port)) +
       row('对外地址', val(server.publicBaseUrl, '未设置')) +
       row('API 鉴权', server.authEnabled ? '已启用' : '未启用') +
-      row('管理密钥', server.adminKeyIsDefault ? '默认密钥' : '自定义密钥') +
+      row('API 密钥', server.apiKeyIsDefault ? '默认密钥' : '自定义密钥') +
       row('限流', Number(server.rateLimitPerMinute) + ' 次 / 分钟') +
       row('上游地址', val(server.rawBase)) +
       row('镜像前缀', val(server.mirrorPrefix, '未设置')) +
@@ -822,7 +746,7 @@ String get adminJs => r'''
   });
   els.logout.addEventListener('click', async () => {
     try {
-      await requestJSON('/api/admin/logout', { method: 'POST' });
+      await requestJSON('/api/auth/logout', { method: 'POST' });
     } catch (_) { /* the cookie is cleared server-side even if parsing fails */ }
     location.href = '/admin';
   });
