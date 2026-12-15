@@ -150,8 +150,8 @@ TTML bodies are fetched from the primary upstream and the fallback mirrors in pa
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images and pushes them to `meidlinger1024/lain-ttml-api`; the repository needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Images are tagged with the full version and `latest`.
 
 ```sh
-git tag v1.2.2
-git push origin v1.2.2
+git tag v1.2.3
+git push origin v1.2.3
 ```
 
 ## Development

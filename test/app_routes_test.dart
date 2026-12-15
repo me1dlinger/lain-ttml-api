@@ -241,6 +241,8 @@ void main() {
       final html = await response.readAsString();
       expect(html, contains('id="login-form"'), reason: path);
       expect(html, contains('/api/auth/login'), reason: path);
+      expect(html, contains('switch-track'), reason: path);
+      expect(html, isNot(contains('accent-color')), reason: path);
       expect(html, isNot(contains('data-source="ncm"')), reason: path);
     }
   });
