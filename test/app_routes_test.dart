@@ -125,7 +125,7 @@ void main() {
     expect(body['code'], 200);
     final payload = body['body'] as Map<dynamic, dynamic>;
     expect(payload['status'], 'ok');
-    expect(payload['version'], '1.2.0');
+    expect(payload['version'], '1.2.1');
     expect((payload['index'] as Map<dynamic, dynamic>)['ready'], isTrue);
   });
 
@@ -192,24 +192,34 @@ void main() {
     expect(payload['path'], 'ncm-lyrics/ncm1.ttml');
   });
 
-  test('/ and /docs stay public', () async {
-    final home = await get('/');
-    expect(home.statusCode, 200);
-    expect(home.headers['content-type'], contains('text/html'));
-    final html = await home.readAsString();
-    expect(html, contains('Lain TTML'));
-    expect(html, contains('data-source="ncm"'));
+  test('every page shows the login card without a session', () async {
+    for (final path in ['/', '/admin', '/docs', '/docs?raw=1']) {
+      final response = await get(path);
+      expect(response.statusCode, 200, reason: path);
+      expect(response.headers['content-type'], contains('text/html'), reason: path);
+      final html = await response.readAsString();
+      expect(html, contains('id="login-form"'), reason: path);
+      expect(html, contains('/api/auth/login'), reason: path);
+      expect(html, isNot(contains('data-source="ncm"')), reason: path);
+    }
+  });
 
-    final docs = await get('/docs');
-    expect(docs.statusCode, 200);
-    expect(docs.headers['content-type'], contains('text/html'));
+  test('a session opens every page', () async {
+    final cookie = await login();
+
+    final home = await get('/', cookie: cookie);
+    final html = await home.readAsString();
+    expect(html, contains('data-source="ncm"'));
+    expect(html, isNot(contains('id="login-form"')));
+    expect(html, isNot(contains('id="api-key"')));
+
+    final docs = await get('/docs', cookie: cookie);
     final docsHtml = await docs.readAsString();
     expect(docsHtml, contains('接口文档'));
     expect(docsHtml, contains('id="docs-source"'));
     expect(docsHtml, contains('/api/search'));
 
-    final raw = await get('/docs?raw=1');
-    expect(raw.statusCode, 200);
+    final raw = await get('/docs?raw=1', cookie: cookie);
     expect(raw.headers['content-type'], contains('text/markdown'));
     expect(await raw.readAsString(), contains('# lain-ttml-api 接口文档'));
   });
@@ -372,7 +382,7 @@ void main() {
     expect(index['snapshotBytes'], greaterThan(0));
     expect(index['loadedAt'], isNotNull);
     final server = payload['server'] as Map<dynamic, dynamic>;
-    expect(server['version'], '1.2.0');
+    expect(server['version'], '1.2.1');
     expect(server['uptimeSeconds'], isA<int>());
     expect(server['startedAt'], isNotNull);
     expect(server['apiKeyIsDefault'], isFalse);

@@ -209,32 +209,49 @@ class LainTtmlApi {
     },
   );
 
+  /// Pages are gated on the server: without a valid session the visitor gets
+  /// the login card instead of a flash of the console underneath it.
+  Response _page(Request request, Response Function() render) {
+    if (!auth.isAuthenticated(request)) {
+      return _html(renderLoginPage(returnTo: _returnTarget(request)));
+    }
+    final renewal = auth.renewalCookies(request);
+    final response = render();
+    return renewal.isEmpty ? response : _withCookies(response, renewal);
+  }
+
+  String _returnTarget(Request request) {
+    final uri = request.requestedUri;
+    if (uri.path.isEmpty) return '/';
+    return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+  }
+
   Response _homePage(Request request) {
-    return _html(
-      renderHomePage(
-        authEnabled: auth.enabled,
-        indexState: store.state,
-        indexEntries: store.length,
-        sourceCounts: store.sourceCounts,
-        indexBuiltAt: store.builtAt?.toIso8601String(),
-        indexError: store.error,
+    return _page(
+      request,
+      () => _html(
+        renderHomePage(
+          indexState: store.state,
+          indexEntries: store.length,
+          sourceCounts: store.sourceCounts,
+          indexBuiltAt: store.builtAt?.toIso8601String(),
+          indexError: store.error,
+        ),
       ),
     );
   }
 
   Response _adminPage(Request request) {
-    if (!auth.isAuthenticated(request)) {
-      return _html(renderLoginPage(returnTo: '/admin'));
-    }
-    final renewal = auth.renewalCookies(request);
-    final response = _html(
-      renderAdminPage(
-        apiKeyIsDefault: config.apiKeyIsDefault,
-        indexState: store.state,
-        indexEntries: store.length,
+    return _page(
+      request,
+      () => _html(
+        renderAdminPage(
+          apiKeyIsDefault: config.apiKeyIsDefault,
+          indexState: store.state,
+          indexEntries: store.length,
+        ),
       ),
     );
-    return renewal.isEmpty ? response : _withCookies(response, renewal);
   }
 
   Response _docsPage(Request request) {
@@ -247,19 +264,25 @@ class LainTtmlApi {
     }
     final markdown = file.readAsStringSync();
     if (param(request, 'raw') == '1') {
-      return Response.ok(
-        markdown,
-        headers: {
-          'Content-Type': 'text/markdown; charset=utf-8',
-          'Cache-Control': 'no-cache',
-        },
+      return _page(
+        request,
+        () => Response.ok(
+          markdown,
+          headers: {
+            'Content-Type': 'text/markdown; charset=utf-8',
+            'Cache-Control': 'no-cache',
+          },
+        ),
       );
     }
-    return _html(
-      renderDocsPage(
-        markdown: markdown,
-        version: serviceVersion,
-        indexEntries: store.length,
+    return _page(
+      request,
+      () => _html(
+        renderDocsPage(
+          markdown: markdown,
+          version: serviceVersion,
+          indexEntries: store.length,
+        ),
       ),
     );
   }

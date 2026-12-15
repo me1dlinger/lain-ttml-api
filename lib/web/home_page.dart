@@ -8,7 +8,6 @@ import 'theme.dart';
 /// TTML with word-level timing, copy it, or download it. Everything below is
 /// server-rendered shell + `/assets/home.js`; there is no build step.
 String renderHomePage({
-  required bool authEnabled,
   required String indexState,
   required int indexEntries,
   Map<String, int> sourceCounts = const {},
@@ -22,14 +21,6 @@ String renderHomePage({
       ? ''
       : ' data-built-at="${_escape(indexBuiltAt)}"';
   final sourceMeta = _sourceMeta(sourceCounts);
-  final apiKeyBlock = authEnabled
-      ? '''
-        <label class="field token-field">
-          <span class="field-label">API 密钥</span>
-          <input class="input" id="api-key" type="password" autocomplete="off"
-                 spellcheck="false" placeholder="调用接口所需的密钥">
-        </label>'''
-      : '';
   final errorNote = indexError == null || indexError.isEmpty
       ? ''
       : '<span class="status-pill bad"><span class="dot"></span>索引快照未更新</span>';
@@ -84,10 +75,6 @@ ${renderHeader(active: 'home', trailing: '''
           <input class="input" id="source-id" inputmode="text" autocomplete="off"
                  spellcheck="false" placeholder="如 186016">
         </label>
-        $apiKeyBlock
-      </div>
-      <div class="search-hints">
-        <button class="link-btn" type="button" id="copy-api">复制 curl</button>
       </div>
     </form>
     <div class="suggestions" id="suggestions">
@@ -163,7 +150,7 @@ ${renderFooter()}
 </div>
 <div class="toast-stack" id="toast-stack"></div>
 
-<script>window.LAIN_CONFIG = ${_jsonForScript({'authEnabled': authEnabled, 'indexEntries': indexEntries, 'indexState': indexState})};</script>
+<script>window.LAIN_CONFIG = ${_jsonForScript({'indexEntries': indexEntries, 'indexState': indexState})};</script>
 <script src="/assets/app.js"></script>
 <script src="/assets/home.js"></script>
 </body>
@@ -231,7 +218,6 @@ String get homeJs => r'''
   const config = window.LAIN_CONFIG || {};
   const queryInput = $('#query');
   const sourceIdInput = $('#source-id');
-  const apiKeyInput = $('#api-key');
   const resultsEl = $('#results');
   const emptyEl = $('#results-empty');
   const metaEl = $('#results-meta');
@@ -248,7 +234,6 @@ String get homeJs => r'''
     query: '',
     source: '',
     sourceId: '',
-    apiKey: '',
     offset: 0,
     total: 0,
     groups: [],
@@ -261,22 +246,6 @@ String get homeJs => r'''
     playback: null
   };
   const ttmlCache = new Map();
-
-  if (apiKeyInput) {
-    apiKeyInput.addEventListener('change', () => {
-      state.apiKey = apiKeyInput.value.trim();
-    });
-  }
-
-  /// The key is kept in memory only: the console never persists it.
-  function currentApiKey() {
-    return apiKeyInput ? apiKeyInput.value.trim() : '';
-  }
-
-  function keyHeaders() {
-    const key = currentApiKey();
-    return key ? { 'X-API-Key': key } : {};
-  }
 
   function activeSource() {
     const button = $('#source-filter button.active');
@@ -483,7 +452,7 @@ String get homeJs => r'''
     updateMeta();
     syncUrl();
     try {
-      const body = await requestJSON('/api/search', { headers: keyHeaders() }, {
+      const body = await requestJSON('/api/search', {}, {
         q: query || null,
         sourceId: sourceId || null,
         source: source || null,
@@ -529,7 +498,7 @@ String get homeJs => r'''
   async function getTTML(item) {
     const key = item.source + ':' + item.ttmlId;
     if (ttmlCache.has(key)) return ttmlCache.get(key);
-    const text = await fetchTTML(item, currentApiKey());
+    const text = await fetchTTML(item);
     ttmlCache.set(key, text);
     return text;
   }
@@ -963,16 +932,6 @@ String get homeJs => r'''
     sourceIdInput.value = '';
     setSource('');
     runSearch({});
-  });
-  $('#copy-api').addEventListener('click', async () => {
-    const params = new URLSearchParams();
-    if (queryInput.value.trim()) params.set('q', queryInput.value.trim());
-    if (sourceIdInput.value.trim()) params.set('sourceId', sourceIdInput.value.trim());
-    if (activeSource()) params.set('source', activeSource());
-    const url = location.origin + '/api/search' + (params.toString() ? '?' + params.toString() : '');
-    const key = currentApiKey() || '<API_KEY>';
-    const ok = await copyText("curl -H 'X-API-Key: " + key + "' '" + url + "'");
-    toast(ok ? '已复制' : '复制失败', ok ? 'success' : 'error');
   });
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sheet.classList.contains('open')) closePreview();

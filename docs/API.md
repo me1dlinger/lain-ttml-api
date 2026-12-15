@@ -85,12 +85,14 @@ curl 'http://127.0.0.1:8383/api/search?title=晴天&api_key=admin@ttml'
 { "code": 403, "msg": "invalid api key", "body": null }
 ```
 
-`/health`、`/`、`/docs`、静态资源与 `/favicon.svg` 不需要密钥，也不计限流。
+`/health`、静态资源与 `/favicon.svg` 不需要密钥，也不计限流。`/`、`/admin`、`/docs`
+需要登录 Cookie，未登录时服务端直接返回登录页。
 
 ### 浏览器登录
 
-`/admin` 由服务端判断会话：没有有效 Cookie 时直接返回登录页，不加载管理界面。
-登录后浏览器会自动带上会话 Cookie，供页面与其管理请求使用。
+`/`、`/admin`、`/docs` 都由服务端判断会话：没有有效 Cookie 时直接返回登录页，不加载
+页面内容。登录成功后浏览器自动带上会话 Cookie，页面内的搜索与管理请求都复用它，
+不再需要输入密钥。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -100,7 +102,7 @@ curl 'http://127.0.0.1:8383/api/search?title=晴天&api_key=admin@ttml'
 
 - 会话 Cookie 为 `lain_ttml_session`，`HttpOnly` + `SameSite=Lax`，有效期 12 小时。
 - 勾选「保持登录」时额外设置 `lain_ttml_remember`，有效期 30 天。
-- 会话过期但 remember Cookie 有效时，`/admin` 直接返回管理页面，并在同一响应中续签会话 Cookie。
+- 会话过期但 remember Cookie 有效时，页面直接返回内容，并在同一响应中续签会话 Cookie。
 - 登录密钥错误返回 `401 invalid api key`；1 分钟内超过 10 次登录尝试返回 `429`。
 
 ```sh
@@ -306,7 +308,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.2.0", "startedAt": "...", "now": "...",
+    "server": { "version": "1.2.1", "startedAt": "...", "now": "...",
                 "uptimeSeconds": 42, "port": 8383, "authEnabled": true,
                 "apiKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },

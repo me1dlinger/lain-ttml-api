@@ -219,7 +219,7 @@ String _dashboard({
 
   <div class="admin-footer">
     <span><span class="live-dot"></span><span id="live-state">每 5 秒刷新</span></span>
-    <span>管理接口使用 <code style="font-family:var(--font-mono)">X-API-Key</code> 或登录 Cookie · <a href="/docs">接口文档</a></span>
+    <span>管理接口使用登录 Cookie · <a href="/docs">接口文档</a></span>
   </div>
 </main>
 

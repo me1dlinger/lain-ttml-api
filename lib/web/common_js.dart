@@ -206,10 +206,9 @@ String get appJs => r'''
     return payload.body;
   }
 
-  async function fetchTTML(item, apiKey) {
+  async function fetchTTML(item) {
     const url = buildQuery('/api/ttml/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.ttmlId), null);
-    const options = apiKey ? { headers: { 'X-API-Key': apiKey } } : undefined;
-    const response = await fetch(url, options);
+    const response = await fetch(url, { credentials: 'same-origin' });
     if (!response.ok) {
       let message = 'TTML 获取失败（HTTP ' + response.status + '）';
       try {
