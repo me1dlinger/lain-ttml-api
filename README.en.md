@@ -6,6 +6,12 @@
 
 [简体中文](README.md)
 
+> **Breaking change in v1.2.0**: the API, admin API and `/admin` share one API
+> key, read from `API_KEY` or `[api] api_key`, default `admin@ttml`. The old
+> `API_USERNAME` / `API_PASSWORD` token scheme and `ADMIN_KEY` were removed;
+> browser login now uses `POST /api/auth/login` with the `lain_ttml_session`
+> cookie.
+
 Word-level lyric search and TTML delivery for
 [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db). Ships a search page,
 TTML preview, download API and an index console. No frontend build step.
@@ -25,7 +31,8 @@ TTML preview, download API and an index console. No frontend build step.
 
 - Search by title, artist, album or source ID.
 - Word-level TTML preview in the browser: playback, raw view, copy and download.
-- Key-protected `/admin` for index, cache, jobs, schedules and request logs.
+- One API key protects the API, the admin API and `/admin`.
+- `/admin` console for index, cache, jobs, schedules and request logs.
 - Index available at startup, with manual refresh, scheduling and full rebuild.
 
 ## Quick start
@@ -35,7 +42,7 @@ TTML preview, download API and an index console. No frontend build step.
 ```sh
 docker run -d --name lain-ttml-api \
   -p 8383:8383 \
-  -e ADMIN_KEY=change-me \
+  -e API_KEY=change-me \
   -v "$PWD/lain-ttml-cache:/app/cache" \
   --restart unless-stopped \
   meidlinger1024/lain-ttml-api:latest
@@ -53,7 +60,7 @@ services:
       - "8383:8383"
     environment:
       PORT: 8383
-      ADMIN_KEY: change-me
+      API_KEY: change-me
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
       - ./lain-ttml-cache:/app/cache
@@ -74,14 +81,15 @@ Open <http://localhost:8383>.
 | Path | Description |
 | --- | --- |
 | `/` | Search, preview, copy and download |
-| `/admin` | Index console; requires `ADMIN_KEY`, default `lain-ttml-admin` |
+| `/admin` | Index console; sign in with the API key; anonymous visitors get the login page |
 | `/docs` | API docs, preview / Markdown toggle |
 | `/docs?raw=1` | Raw Markdown |
-| `/health` | Service and index status |
+| `/health` | Service and index status, no key required |
 
-Static version: <https://me1dlinger.github.io/lain-ttml-api/>. Search, preview,
-copy and download only; no `/api/*` or `/admin`. Deployment and app access notes:
-[site/README.md](site/README.md).
+Static version: <https://me1dlinger.github.io/lain-ttml-api/>. It uses the local
+index by default; fill in an API base and key under **密钥** in the header to
+send search and lyric requests through a deployed service instead. Deployment
+and app access notes: [site/README.md](site/README.md).
 
 ## API
 
@@ -94,19 +102,28 @@ copy and download only; no `/api/*` or `/admin`. Deployment and app access notes
 | GET | `/health` | Status and index |
 | GET | `/api/stats` | Service and cache configuration |
 
-Every endpoint returns `{ code, msg, body }`. Full reference: [docs/API.md](docs/API.md).
+Every `/api/*` endpoint requires the API key, sent as `X-API-Key`,
+`Authorization: Bearer` or `?api_key=`. Missing or wrong keys return
+`403 {"code":403,"msg":"invalid api key","body":null}`. `/health`, `/`, `/docs`
+and assets stay public. Responses use the `{ code, msg, body }` envelope; full
+reference: [docs/API.md](docs/API.md).
 
 ```sh
-curl 'http://127.0.0.1:8383/api/search?title=晴天&artist=周杰伦'
-curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
+curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/search?title=晴天&artist=周杰伦'
+curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 ```
 
 ## Configuration
 
+Key precedence: `API_KEY` env > `[api] api_key` in `config.conf` > built-in
+`admin@ttml`. Other settings follow env > config file > default. The config file
+path comes from `CONFIG_FILE`, default `./config.conf`.
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `PORT` | `8383` | Listen port |
-| `ADMIN_KEY` | `lain-ttml-admin` | Admin console key |
+| `API_KEY` | `admin@ttml` | Shared key for the API and `/admin` |
+| `CONFIG_FILE` | `config.conf` | INI config file path |
 | `CACHE_DIR` | `cache` | TTML and settings cache |
 | `INDEX_URL` | Release asset | Index refresh URL |
 | `INDEX_REFRESH_HOURS` | `6` | Background index refresh interval |
@@ -120,8 +137,6 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | Admin settings file |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
-| `API_USERNAME` / `API_PASSWORD` | empty | Enables token auth when set |
-| `PUBLIC_BASE_URL` | empty | Public origin used for tokens |
 | `GITHUB_TOKEN` | empty | Token for upstream and index requests |
 | `HTTPS_PROXY` / `HTTP_PROXY` | empty | Upstream proxy |
 
@@ -144,8 +159,8 @@ under `CACHE_DIR/ttml`; concurrent requests are coalesced. Each fetch has a hard
 Pushing a `v*` tag builds `linux/amd64` and `linux/arm64` images:
 
 ```sh
-git tag v1.1.1
-git push origin v1.1.1
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 Images are pushed to Docker Hub (`meidlinger1024/lain-ttml-api`). Set

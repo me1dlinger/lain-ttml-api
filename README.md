@@ -6,6 +6,11 @@
 
 [English](README.en.md)
 
+> **v1.2.0 破坏性变更**：API 与 `/admin` 统一使用一个 API 密钥，支持 `API_KEY`
+> 环境变量或 `config.conf` 的 `[api] api_key`，默认 `admin@ttml`。旧的
+> `API_USERNAME` / `API_PASSWORD` token 方案与 `ADMIN_KEY` 已移除；管理登录改为
+> `POST /api/auth/login`，Cookie 名为 `lain_ttml_session`。
+
 基于 [AMLL TTML DB](https://github.com/amll-dev/amll-ttml-db) 的逐词歌词搜索与下载服务。
 提供搜索页、TTML 可视化预览、下载接口和索引控制台，无外部前端依赖。
 
@@ -24,7 +29,8 @@
 
 - 按歌名、艺人、专辑或音源 ID 搜索 AMLL 索引。
 - 浏览器内预览逐词时间轴，支持播放、原文切换、复制和下载。
-- 管理密钥保护的 `/admin`：索引、缓存、更新任务、计划与请求日志。
+- API 密钥保护的全部接口：搜索、TTML、管理接口与 `/admin` 控制台共用同一密钥。
+- `/admin` 控制台：索引、缓存、更新任务、计划与请求日志。
 - 索引随服务启动，支持手动刷新、定时更新和全量重建。
 
 ## 快速开始
@@ -34,7 +40,7 @@
 ```sh
 docker run -d --name lain-ttml-api \
   -p 8383:8383 \
-  -e ADMIN_KEY=change-me \
+  -e API_KEY=change-me \
   -v "$PWD/lain-ttml-cache:/app/cache" \
   --restart unless-stopped \
   meidlinger1024/lain-ttml-api:latest
@@ -52,7 +58,7 @@ services:
       - "8383:8383"
     environment:
       PORT: 8383
-      ADMIN_KEY: change-me
+      API_KEY: change-me
       RATE_LIMIT_PER_MINUTE: 120
     volumes:
       - ./lain-ttml-cache:/app/cache
@@ -73,13 +79,14 @@ dart run bin/lain_ttml_api.dart
 | 路径 | 说明 |
 | --- | --- |
 | `/` | 搜索、预览、复制与下载 |
-| `/admin` | 索引控制台，需要 `ADMIN_KEY`；默认 `lain-ttml-admin` |
+| `/admin` | 索引控制台，使用 API 密钥登录；未登录时直接返回登录页 |
 | `/docs` | 接口文档，预览 / Markdown 切换 |
 | `/docs?raw=1` | 原始 Markdown |
-| `/health` | 服务与索引状态 |
+| `/health` | 服务与索引状态，不需密钥 |
 
-静态版：<https://me1dlinger.github.io/lain-ttml-api/>。只有搜索、预览、复制与下载，
-没有 `/api/*` 和 `/admin`；部署与外部应用接入见 [site/README.md](site/README.md)。
+静态版：<https://me1dlinger.github.io/lain-ttml-api/>。默认使用本地索引，只有搜索、预览、
+复制与下载；在页头「密钥」中填写 API 地址与密钥后，搜索和歌词改走服务接口。部署与外部
+应用接入见 [site/README.md](site/README.md)。
 
 ## API
 
@@ -92,19 +99,27 @@ dart run bin/lain_ttml_api.dart
 | GET | `/health` | 状态与索引 |
 | GET | `/api/stats` | 服务与缓存配置 |
 
-所有接口返回 `{ code, msg, body }`。完整说明见 [docs/API.md](docs/API.md)。
+所有 `/api/*` 接口都需要 API 密钥，按 `X-API-Key`、`Authorization: Bearer` 或
+`?api_key=` 携带；缺少或错误时返回 `403 {"code":403,"msg":"invalid api key","body":null}`。
+`/health`、`/`、`/docs` 与静态资源保持公开。接口统一返回 `{ code, msg, body }`，
+完整说明见 [docs/API.md](docs/API.md)。
 
 ```sh
-curl 'http://127.0.0.1:8383/api/search?title=晴天&artist=周杰伦'
-curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
+curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/search?title=晴天&artist=周杰伦'
+curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 ```
 
 ## 配置
 
+密钥读取优先级：环境变量 `API_KEY` > `config.conf` 的 `[api] api_key` > 内置默认值
+`admin@ttml`。其余配置同样遵循环境变量 > 配置文件 > 默认值，配置文件路径由
+`CONFIG_FILE` 指定，默认 `./config.conf`。
+
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
 | `PORT` | `8383` | 监听端口 |
-| `ADMIN_KEY` | `lain-ttml-admin` | 管理密钥 |
+| `API_KEY` | `admin@ttml` | API 与 `/admin` 共用的密钥 |
+| `CONFIG_FILE` | `config.conf` | INI 配置文件路径 |
 | `CACHE_DIR` | `cache` | TTML 与设置缓存目录 |
 | `INDEX_URL` | 本仓库 Release 资产 | 索引刷新地址 |
 | `INDEX_REFRESH_HOURS` | `6` | 索引后台刷新间隔 |
@@ -118,8 +133,6 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o lyric.ttml
 | `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址 |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | 管理设置持久化 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
-| `API_USERNAME` / `API_PASSWORD` | 空 | 非空则启用 token 校验 |
-| `PUBLIC_BASE_URL` | 空 | 对外地址，用于计算 token |
 | `GITHUB_TOKEN` | 空 | 上游与索引请求令牌 |
 | `HTTPS_PROXY` / `HTTP_PROXY` | 空 | 上游代理 |
 
@@ -139,8 +152,8 @@ TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功
 推送 `v*` 标签会构建 `linux/amd64` 与 `linux/arm64` 镜像：
 
 ```sh
-git tag v1.1.1
-git push origin v1.1.1
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 推送到 Docker Hub（`meidlinger1024/lain-ttml-api`），需要配置

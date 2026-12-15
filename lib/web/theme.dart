@@ -1,3 +1,5 @@
+import '../shared/service_info.dart';
+
 /// The shared look of every page the server renders.
 ///
 /// It is one stylesheet served from `/assets/app.css`, so `/`, `/admin` and
@@ -1288,7 +1290,7 @@ String renderHeader({required String active, String trailing = ''}) {
 String renderFooter() => '''
 <footer class="site-footer">
   <div class="container footer-inner">
-    <span>歌词数据来自 AMLL TTML DB（CC0-1.0）</span>
+    <span>歌词数据来自 AMLL TTML DB（CC0-1.0） · v$serviceVersion</span>
     <nav class="footer-links" aria-label="页脚链接">
       <a href="/docs">接口文档</a>
       <a href="/admin">索引管理</a>

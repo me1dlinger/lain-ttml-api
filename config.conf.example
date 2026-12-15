@@ -1,0 +1,29 @@
+# 复制为 config.conf 后按需修改；路径由 CONFIG_FILE 指定，默认 ./config.conf。
+# 优先级：环境变量 > 本文件 > 内置默认值。
+
+[server]
+port = 8383
+cache_dir = cache
+admin_settings = cache/admin-settings.json
+ttml_cache_ttl_hours = 168
+
+[api]
+# API、管理接口与 /admin 共用这一密钥。生产部署请修改。
+api_key = admin@ttml
+rate_limit = 120
+
+[log]
+enabled = true
+path = cache/requests.sqlite3
+retention_days = 30
+
+[index]
+bundled_path = data/amll-index.json.gz
+url = https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz
+refresh_hours = 6
+amll_db_zip_url = https://codeload.github.com/amll-dev/amll-ttml-db/zip/refs/heads/main
+
+[upstream]
+base_url = https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main
+mirror_prefix =
+github_token =

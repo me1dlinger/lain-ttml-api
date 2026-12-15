@@ -37,9 +37,8 @@ ENV CACHE_DIR=/app/cache
 ENV AMLL_RAW_BASE=https://raw.githubusercontent.com/amll-dev/amll-ttml-db/main
 ENV INDEX_URL=https://github.com/me1dlinger/lain-ttml-api/releases/latest/download/amll-index.json.gz
 ENV RATE_LIMIT_PER_MINUTE=120
-ENV API_USERNAME=
-ENV API_PASSWORD=
-ENV PUBLIC_BASE_URL=
+ENV API_KEY=admin@ttml
+ENV CONFIG_FILE=/app/config.conf
 
 EXPOSE 8383
 

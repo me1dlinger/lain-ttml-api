@@ -6,7 +6,7 @@ TTML 头部的 `<amll:meta>` 生成。
 
 - 根路径 `/`：搜索页面，支持结果卡片、逐词时间轴预览、复制与下载。
 - `/docs`：文档页面，可在预览视图与 Markdown 原文之间切换；`/docs?raw=1` 返回原始 Markdown。
-- `/admin`：需要管理密钥的索引控制台。
+- `/admin`：使用 API 密钥登录的索引控制台。
 - `/api/*`：搜索、解析与歌词获取接口，统一使用 `{ code, msg, body }` 信封。
 
 ---
@@ -63,43 +63,51 @@ TTML 头部的 `<amll:meta>` 生成。
 
 ## 2. 鉴权与限流
 
-### Token
+### API 密钥
 
-部署时设置了 `API_USERNAME` 或 `API_PASSWORD` 才会启用。启用后所有接口需要 token：
+所有 `/api/*` 接口都需要 API 密钥。密钥按以下优先级读取：
 
-```text
-token = sha256(username + password + 调用时使用的 base url)
-```
-
-base url 是客户端实际请求的地址；若服务端配置了 `PUBLIC_BASE_URL`，则用该地址计算
-（LAN 和公网地址两种都会接受）。
+1. 环境变量 `API_KEY`
+2. `config.conf` 的 `[api] api_key`
+3. 内置默认值 `admin@ttml`（生产部署请修改）
 
 携带方式任选其一：
 
 ```sh
-curl 'http://127.0.0.1:8383/api/search?title=晴天&token=<token>'
-curl -H 'Authorization: Bearer <token>' 'http://127.0.0.1:8383/api/search?title=晴天'
+curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/search?title=晴天'
+curl -H 'Authorization: Bearer admin@ttml' 'http://127.0.0.1:8383/api/search?title=晴天'
+curl 'http://127.0.0.1:8383/api/search?title=晴天&api_key=admin@ttml'
 ```
 
-缺少 token 返回 `403 missing token`，错误返回 `403 invalid token`。
+缺少或错误密钥返回：
 
-### 管理密钥
+```json
+{ "code": 403, "msg": "invalid api key", "body": null }
+```
 
-`/admin` 与 `/api/admin/*` 使用独立的管理密钥，由 `ADMIN_KEY` 环境变量配置，
-默认值为 `lain-ttml-admin`（生产部署请修改）。
+`/health`、`/`、`/docs`、静态资源与 `/favicon.svg` 不需要密钥，也不计限流。
+
+### 浏览器登录
+
+`/admin` 由服务端判断会话：没有有效 Cookie 时直接返回登录页，不加载管理界面。
+登录后浏览器会自动带上会话 Cookie，供页面与其管理请求使用。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/auth/login` | Body `{"key":"...","remember":false}`；成功返回会话信息并设置 Cookie |
+| POST | `/api/auth/logout` | 清除会话 Cookie |
+| GET | `/api/auth/session` | 返回当前会话；未登录时 401 |
+
+- 会话 Cookie 为 `lain_ttml_session`，`HttpOnly` + `SameSite=Lax`，有效期 12 小时。
+- 勾选「保持登录」时额外设置 `lain_ttml_remember`，有效期 30 天。
+- 会话过期但 remember Cookie 有效时，`/admin` 直接返回管理页面，并在同一响应中续签会话 Cookie。
+- 登录密钥错误返回 `401 invalid api key`；1 分钟内超过 10 次登录尝试返回 `429`。
 
 ```sh
-# 浏览器登录：POST key 换 12 小时会话 Cookie
-curl -c cookie.txt -X POST 'http://127.0.0.1:8383/api/admin/login' \
-  -H 'Content-Type: application/json' -d '{"key":"lain-ttml-admin"}'
-
-# 脚本调用管理接口：直接带 X-Admin-Key
-curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/status'
+curl -c cookie.txt -X POST 'http://127.0.0.1:8383/api/auth/login' \
+  -H 'Content-Type: application/json' -d '{"key":"admin@ttml","remember":true}'
+curl -b cookie.txt 'http://127.0.0.1:8383/api/admin/index/status'
 ```
-
-会话 Cookie 名为 `lain_admin_session`，`HttpOnly` + `SameSite=Strict`，有效期
-12 小时。未认证的管理接口返回 `401 admin authentication required`。管理密钥与
-上面的 API token 相互独立。
 
 ### 限流
 
@@ -110,7 +118,7 @@ curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/st
 { "code": 429, "msg": "rate limited", "body": null }
 ```
 
-并带 `Retry-After: <秒>` 响应头。页面 `/` 与 `/docs` 不计入限流。
+并带 `Retry-After: <秒>` 响应头。页面 `/`、`/docs`、`/health` 与静态资源不计入限流。
 
 ---
 
@@ -121,18 +129,18 @@ curl -H 'X-Admin-Key: lain-ttml-admin' 'http://127.0.0.1:8383/api/admin/index/st
 | GET | `/` | 搜索页面（预览 / 复制 / 下载） |
 | GET | `/docs` | 文档页面（预览 / Markdown 切换） |
 | GET | `/docs?raw=1` | 原始 Markdown |
-| GET | `/health` | 健康检查与索引状态（不需要 token） |
+| GET | `/health` | 健康检查与索引状态（不需要密钥） |
 | GET | `/api/stats` | 服务、索引与缓存信息 |
 | GET | `/api/search` | 搜索，返回候选列表 |
 | GET | `/api/resolve` | 返回最佳匹配 + 候选 |
 | GET | `/api/lyric/{source}/{id}` | 取 TTML（JSON 信封） |
 | GET | `/api/ttml/{source}/{id}` | 取 TTML 原文 |
-| GET | `/admin` | 索引管理页面（需管理密钥） |
-| POST | `/api/admin/login` | 用管理密钥换会话 Cookie |
-| POST | `/api/admin/logout` | 清除管理会话 |
-| GET | `/api/admin/session` | 当前管理会话 |
-| GET/PUT | `/api/admin/settings` | 自动更新计划（需管理会话或 `X-Admin-Key`） |
-| POST | `/api/admin/index/refresh` | 立即刷新索引（需管理会话或 `X-Admin-Key`） |
+| GET | `/admin` | 索引管理页面（未登录时返回登录页） |
+| POST | `/api/auth/login` | 用 API 密钥换会话 Cookie |
+| POST | `/api/auth/logout` | 清除会话 Cookie |
+| GET | `/api/auth/session` | 当前会话 |
+| GET/PUT | `/api/admin/settings` | 自动更新计划（需会话 Cookie 或 API 密钥） |
+| POST | `/api/admin/index/refresh` | 立即刷新索引（需会话 Cookie 或 API 密钥） |
 | GET | `/api/admin/index/status` | 索引 / 服务 / 缓存 / 任务 / 计划状态 |
 | GET | `/api/admin/logs` | API 请求日志（过滤 / 分页 / 汇总） |
 
@@ -278,41 +286,8 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 ## 8. 管理接口（索引 / 定时任务）
 
 管理页面 `/admin` 只是这些接口的查看器；也可以直接调用。所有 `/api/admin/*`
-接口都需要管理会话 Cookie 或请求头 `X-Admin-Key: <ADMIN_KEY>`。
-
-### POST /api/admin/login
-
-```json
-{ "key": "lain-ttml-admin" }
-```
-
-成功返回会话信息并写入 `Set-Cookie`：
-
-```json
-{
-  "code": 200,
-  "msg": "success",
-  "body": { "authenticated": true, "expiresAt": "2026-12-04T21:44:05.664Z" }
-}
-```
-
-密钥错误返回 `401 invalid admin key`；1 分钟内超过 10 次尝试返回 `429`。
-
-### POST /api/admin/logout
-
-清除 Cookie：
-
-```json
-{ "code": 200, "msg": "success", "body": { "authenticated": false } }
-```
-
-### GET /api/admin/session
-
-```json
-{ "code": 200, "msg": "success", "body": { "authenticated": true, "expiresAt": "..." } }
-```
-
-无效或过期时 `authenticated` 为 `false`，仍返回 200。
+接口都需要会话 Cookie 或 API 密钥（`X-API-Key` / Bearer / `?api_key=`）。
+登录、登出与会话查询见第 2 节。
 
 ### GET /api/admin/index/status
 
@@ -331,9 +306,9 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.1.1", "startedAt": "...", "now": "...",
-                "uptimeSeconds": 42, "port": 8383, "authEnabled": false,
-                "adminKeyIsDefault": true, "rateLimitPerMinute": 120,
+    "server": { "version": "1.2.0", "startedAt": "...", "now": "...",
+                "uptimeSeconds": 42, "port": 8383, "authEnabled": true,
+                "apiKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
     "cache": { "ttmlFiles": 7, "ttmlBytes": 412345, "bySource": { "ncm": 7 },
                "memoryEntries": 7, "cacheDir": "cache", "indexBytes": 697404 },
@@ -429,7 +404,7 @@ Body（字段均可选）：
 
 ## 9. GET /health、GET /api/stats — 状态
 
-`/health`（不需要 token，不计限流）：
+`/health`（不需要密钥，不计限流）：
 
 ```json
 {
@@ -452,7 +427,7 @@ Body（字段均可选）：
 
 索引尚未加载时 `status` 为 `warming`，此时 `/api/*` 返回 `503`。
 
-`/api/stats` 额外返回 `service`、`version` 与 `ttml` 配置（raw base、镜像前缀、缓存 TTL）。
+`/api/stats` 需要密钥，额外返回 `service`、`version` 与 `ttml` 配置（raw base、镜像前缀、缓存 TTL）。
 
 ---
 
@@ -479,10 +454,10 @@ Body（字段均可选）：
 | code | 场景 | 处理 |
 | --- | --- | --- |
 | 400 | 缺少搜索参数、未知 `source`、非法 `id` | 检查 query |
-| 401 | 管理接口未认证 | 登录 `/admin`，或带 `X-Admin-Key` |
-| 403 | 缺少/错误 token | 按第 2 节重新计算 |
+| 401 | 登录密钥错误（`/api/auth/login`） | 使用正确的 API 密钥 |
+| 403 | 缺少或错误的 API 密钥 | 按第 2 节携带 `X-API-Key`、Bearer 或 `api_key` |
 | 404 | 索引里没有该条目，或上游文件缺失 | 换一个候选；或等 AMLL DB 收录 |
-| 429 | 超过每分钟限流 | 按 `Retry-After` 重试 |
+| 429 | 超过每分钟限流或登录尝试过多 | 按 `Retry-After` 重试 |
 | 502 | 上游（GitHub raw）返回异常状态 | 检查网络/代理/镜像前缀 |
 | 504 | 上游获取超时 | 检查网络，或配置 `AMLL_FALLBACK_BASES` |
 | 409 | 已有刷新任务在运行 | 轮询 `/api/admin/index/status`，完成后重试 |
