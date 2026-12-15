@@ -175,6 +175,48 @@ img, svg { display: block; max-width: 100%; }
 .status-pill.bad .dot { background: var(--danger); box-shadow: 0 0 0 3px var(--danger-weak); }
 .status-pill.plain { background: transparent; }
 .status-pill .pill-divider { width: 1px; height: 12px; background: var(--line-strong); flex: none; }
+.key-button {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 7px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--panel-muted);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: color 0.18s, background 0.18s;
+}
+.key-button:hover { color: var(--text); }
+.key-button svg { width: 14px; height: 14px; }
+.key-button.configured { color: var(--accent); background: var(--accent-weak); }
+.key-panel {
+  position: fixed;
+  top: 72px;
+  right: max(24px, calc((100vw - 1200px) / 2 + 24px));
+  z-index: 70;
+  width: min(340px, calc(100vw - 32px));
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.key-panel[hidden] { display: none; }
+.key-panel-head { display: flex; align-items: center; justify-content: space-between; }
+.key-panel-head strong { font-size: 14px; font-weight: 650; }
+.key-panel .field { gap: 6px; }
+.key-panel .input { padding: 9px 11px; font-size: 13px; }
+.key-hint { margin: 0; color: var(--text-tertiary); font-size: 11.5px; line-height: 1.5; }
+.key-error { margin: 0; color: var(--danger); font-size: 12px; }
+.key-error:empty { display: none; }
+.key-actions { display: flex; gap: 8px; }
 .status-snapshot { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-tertiary); font-weight: 500; }
 
 /* ---------- buttons ---------- */
@@ -1037,6 +1079,9 @@ kbd {
 }
 @media (max-width: 720px) {
   .header-inner { padding: 0 16px; gap: 10px; height: 58px; }
+  .key-button { padding: 7px 9px; }
+  .key-button span { display: none; }
+  .key-panel { top: 66px; right: 16px; }
   .brand-text span { display: none; }
   .nav-tab { padding: 7px 10px; font-size: 12px; }
   .header-actions .status-pill { display: inline-flex; max-width: 100%; padding: 6px 9px; font-size: 10.5px; gap: 5px; }

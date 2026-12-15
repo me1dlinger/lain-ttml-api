@@ -25,10 +25,36 @@
     </a>
     <div class="header-spacer"></div>
     <div class="header-actions">
+      <button class="key-button" id="key-button" type="button" aria-expanded="false" aria-controls="key-panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="m10.4 10.4 8.1 8.1M15.4 15.4l2-2M13 13l2-2"/></svg><span>密钥</span>
+      </button>
       <span class="status-pill warn" id="index-status"><span class="dot"></span>索引加载中</span>
     </div>
   </div>
 </header>
+
+<div class="key-panel" id="key-panel" hidden>
+  <div class="key-panel-head">
+    <strong>API 密钥</strong>
+    <button class="btn-icon" type="button" id="key-close" aria-label="关闭密钥设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </div>
+  <label class="field">
+    <span class="field-label">API 地址</span>
+    <input class="input" id="api-base" type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://lyrics.example.com">
+  </label>
+  <label class="field">
+    <span class="field-label">密钥</span>
+    <input class="input" id="api-key" type="password" autocomplete="off" spellcheck="false" placeholder="X-API-Key">
+  </label>
+  <p class="key-hint">密钥仅保存在本机；留空时使用本地索引。</p>
+  <p class="key-error" id="key-error" role="alert"></p>
+  <div class="key-actions">
+    <button class="btn btn-primary btn-sm" type="button" id="key-save">保存</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="key-clear">清除</button>
+  </div>
+</div>
 
 <main class="container page-pad">
   <section class="hero">

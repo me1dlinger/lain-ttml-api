@@ -68,9 +68,325 @@
     sheetItem: null,
     sheetText: '',
     view: 'visual',
+    apiBase: '',
+    apiKey: '',
     playback: null,
   };
   const ttmlCache = new Map();
+
+  // Optional API mode: when an API base and key are configured, search and
+  // TTML go through the Lain service instead of the local index.
+  const KEY_STORAGE = 'lain-ttml-api-key';
+  const BASE_STORAGE = 'lain-ttml-api-base';
+  const KEY_DB = 'lain-ttml-site';
+  const KEY_STORE = 'keys';
+  const KEY_ID = 'api-key';
+
+  function encryptedStorageAvailable() {
+    return !!(window.crypto && window.crypto.subtle && window.indexedDB);
+  }
+
+  function openKeyDb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(KEY_DB, 1);
+      request.onupgradeneeded = () => {
+        if (!request.result.objectStoreNames.contains(KEY_STORE)) {
+          request.result.createObjectStore(KEY_STORE);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openKeyDb();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(KEY_STORE, 'readonly').objectStore(KEY_STORE).get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function idbPut(key, value) {
+    const db = await openKeyDb();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(KEY_STORE, 'readwrite').objectStore(KEY_STORE).put(value, key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function idbDelete(key) {
+    const db = await openKeyDb();
+    return new Promise((resolve, reject) => {
+      const request = db.transaction(KEY_STORE, 'readwrite').objectStore(KEY_STORE).delete(key);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function toBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary);
+  }
+
+  function fromBase64(value) {
+    const binary = atob(String(value || ''));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async function readStoredKey() {
+    if (!encryptedStorageAvailable()) return localStorage.getItem(KEY_STORAGE) || '';
+    const raw = localStorage.getItem(KEY_STORAGE);
+    if (!raw) return '';
+    try {
+      const record = JSON.parse(raw);
+      const cryptoKey = await idbGet(KEY_ID);
+      if (!cryptoKey) return '';
+      const plain = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: fromBase64(record.iv) },
+        cryptoKey,
+        fromBase64(record.data),
+      );
+      return new TextDecoder().decode(plain);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  async function saveStoredKey(key) {
+    if (!encryptedStorageAvailable()) {
+      localStorage.setItem(KEY_STORAGE, key);
+      return;
+    }
+    let cryptoKey = await idbGet(KEY_ID);
+    if (!cryptoKey) {
+      cryptoKey = await window.crypto.subtle.generateKey(
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt'],
+      );
+      await idbPut(KEY_ID, cryptoKey);
+    }
+    const iv = window.crypto.getRandomValues(new Uint8Array(12));
+    const data = await window.crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      cryptoKey,
+      new TextEncoder().encode(key),
+    );
+    localStorage.setItem(KEY_STORAGE, JSON.stringify({
+      v: 1,
+      iv: toBase64(iv),
+      data: toBase64(data),
+    }));
+  }
+
+  async function clearStoredKey() {
+    localStorage.removeItem(BASE_STORAGE);
+    localStorage.removeItem(KEY_STORAGE);
+    try {
+      await idbDelete(KEY_ID);
+    } catch (_) {
+      // The database may never have been created.
+    }
+  }
+
+  function apiMode() {
+    return !!(state.apiBase && state.apiKey);
+  }
+
+  function apiUrl(path, params) {
+    const url = new URL(state.apiBase.replace(/\/+$/, '') + path);
+    Object.entries(params || {}).forEach(([name, value]) => {
+      if (value !== '' && value != null) url.searchParams.set(name, value);
+    });
+    return url.toString();
+  }
+
+  async function apiRequest(path, params) {
+    let response;
+    try {
+      response = await fetch(apiUrl(path, params), {
+        headers: { 'X-API-Key': state.apiKey },
+        credentials: 'omit',
+      });
+    } catch (_) {
+      throw new Error('无法连接 API，请检查地址与网络');
+    }
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (_) {
+      // Non-JSON responses are handled below.
+    }
+    if (!response.ok || !payload || payload.code !== 200) {
+      const error = new Error((payload && payload.msg) || ('HTTP ' + response.status));
+      error.status = response.status;
+      error.code = payload ? payload.code : 0;
+      throw error;
+    }
+    return payload.body;
+  }
+
+  function apiEntry(item) {
+    const source = String(item.source || '');
+    const ttmlId = String(item.ttmlId || '');
+    return {
+      source,
+      ttmlId,
+      title: String(item.title || ''),
+      artists: Array.isArray(item.artists) ? item.artists.map(String) : [],
+      album: String(item.album || ''),
+      ids: item.ids && typeof item.ids === 'object' ? item.ids : {},
+      author: String(item.author || ''),
+      ttmlPath: String(item.ttmlPath || '') || (SOURCE_DIRS[source] || source) + '/' + ttmlId + '.ttml',
+    };
+  }
+
+  async function runApiSearch(query, sourceId, source, seq) {
+    const params = { limit: 100 };
+    if (query) params.q = query;
+    if (sourceId) params.sourceId = sourceId;
+    if (source) params.source = source;
+    try {
+      const body = await apiRequest('/api/search', params);
+      if (seq !== searchSeq) return;
+      const items = Array.isArray(body && body.items) ? body.items : [];
+      state.hits = Number(body && body.total) || items.length;
+      state.groups = [];
+      state.groupMap = new Map();
+      addToGroups(items.map((item) => ({
+        entry: apiEntry(item),
+        score: Number(item.score) || 0,
+        match: String(item.match || ''),
+      })));
+      if (!state.groups.length) {
+        resultsEl.innerHTML = '';
+        showEmpty('没有结果', '换一个关键词，或使用音源 ID。');
+        loadMoreBtn.hidden = true;
+        updateMeta();
+        return;
+      }
+      renderGroups(true);
+    } catch (error) {
+      if (seq !== searchSeq) return;
+      state.groups = [];
+      state.groupMap = new Map();
+      state.hits = 0;
+      resultsEl.innerHTML = '';
+      loadMoreBtn.hidden = true;
+      if (error.status === 403) {
+        metaEl.textContent = '请求被拒绝';
+        showEmpty('密钥无效', '在「密钥」中填写有效的 API 密钥。', L.ICONS.alert);
+      } else {
+        metaEl.textContent = '请求失败';
+        showEmpty('API 请求失败', error.message || '检查 API 地址与网络。', L.ICONS.alert);
+      }
+    }
+  }
+
+  function updateKeyButton() {
+    $('#key-button').classList.toggle('configured', !!state.apiKey);
+    $('#key-button').title = state.apiKey ? 'API 密钥（已配置）' : '配置 API 密钥';
+  }
+
+  function openKeyPanel() {
+    $('#key-error').textContent = '';
+    $('#key-panel').hidden = false;
+    $('#key-button').setAttribute('aria-expanded', 'true');
+    $('#api-key').focus();
+  }
+
+  function closeKeyPanel() {
+    $('#key-panel').hidden = true;
+    $('#key-button').setAttribute('aria-expanded', 'false');
+  }
+
+  async function loadKeySettings() {
+    state.apiBase = localStorage.getItem(BASE_STORAGE) || '';
+    state.apiKey = await readStoredKey();
+    if (state.apiBase) $('#api-base').value = state.apiBase;
+    if (state.apiKey) $('#api-key').value = state.apiKey;
+    updateKeyButton();
+  }
+
+  async function saveKeyPanel() {
+    const base = $('#api-base').value.trim().replace(/\/+$/, '');
+    const key = $('#api-key').value.trim();
+    const errorEl = $('#key-error');
+    errorEl.textContent = '';
+    if (!base) {
+      errorEl.textContent = '填写 API 地址';
+      return;
+    }
+    if (!/^https?:\/\/.+/i.test(base)) {
+      errorEl.textContent = 'API 地址需以 http:// 或 https:// 开头';
+      return;
+    }
+    if (!key) {
+      errorEl.textContent = '填写 API 密钥';
+      return;
+    }
+    const button = $('#key-save');
+    button.disabled = true;
+    try {
+      let response;
+      try {
+        response = await fetch(base + '/api/stats', {
+          headers: { 'X-API-Key': key },
+          credentials: 'omit',
+        });
+      } catch (_) {
+        errorEl.textContent = '无法连接 API，检查地址与网络';
+        return;
+      }
+      if (response.status === 403) {
+        errorEl.textContent = '密钥不正确';
+        return;
+      }
+      if (!response.ok) {
+        errorEl.textContent = 'API 返回 HTTP ' + response.status;
+        return;
+      }
+      await saveStoredKey(key);
+      localStorage.setItem(BASE_STORAGE, base);
+      state.apiBase = base;
+      state.apiKey = key;
+      state.ready = true;
+      updateKeyButton();
+      setStatus('', 'API 已连接');
+      if (!state.searched) {
+        metaEl.textContent = '输入关键词或音源 ID';
+        showEmpty('输入关键词搜索', '可搜索歌名、艺人、专辑或音源 ID。');
+      }
+      closeKeyPanel();
+      toast('密钥已保存');
+      if (state.searched) runSearch();
+    } catch (_) {
+      errorEl.textContent = '保存失败，浏览器存储不可用';
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function switchToLocal() {
+    if (!state.entries.length) {
+      state.ready = false;
+      const ready = await loadIndex();
+      if (!ready) return;
+    } else {
+      state.ready = true;
+      setStatus('', '索引就绪', state.entries.length, true);
+      renderIndexMeta();
+    }
+    if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch();
+    else resetHome();
+  }
 
   function fetchWithTimeout(url, timeout, cache) {
     const controller = new AbortController();
@@ -409,6 +725,7 @@
   }
 
   function resetHome() {
+    searchSeq += 1;
     state.query = '';
     state.sourceId = '';
     state.searched = false;
@@ -424,8 +741,10 @@
     history.replaceState(null, '', location.pathname);
   }
 
-  function runSearch() {
-    if (!state.ready) {
+  let searchSeq = 0;
+
+  async function runSearch() {
+    if (!state.ready && !apiMode()) {
       return;
     }
     const query = queryInput.value.trim();
@@ -435,6 +754,7 @@
       resetHome();
       return;
     }
+    const seq = ++searchSeq;
     state.query = query;
     state.sourceId = sourceId;
     state.source = source;
@@ -442,6 +762,10 @@
     state.visible = 20;
     state.groups = [];
     state.groupMap = new Map();
+    if (apiMode()) {
+      await runApiSearch(query, sourceId, source, seq);
+      return;
+    }
     const hits = search(query, sourceId, source);
     state.hits = hits.length;
     addToGroups(hits);
@@ -459,6 +783,22 @@
   async function getTTML(item) {
     const key = item.source + ':' + item.ttmlId;
     if (ttmlCache.has(key)) return ttmlCache.get(key);
+    if (apiMode()) {
+      let response;
+      try {
+        response = await fetch(
+          apiUrl('/api/ttml/' + encodeURIComponent(item.source) + '/' + encodeURIComponent(item.ttmlId)),
+          { headers: { 'X-API-Key': state.apiKey }, credentials: 'omit' },
+        );
+      } catch (_) {
+        throw new Error('无法连接 API，请检查地址与网络');
+      }
+      if (response.status === 403) throw new Error('密钥无效，请在「密钥」中更新');
+      if (!response.ok) throw new Error('TTML 获取失败，请稍后重试');
+      const apiText = await response.text();
+      ttmlCache.set(key, apiText);
+      return apiText;
+    }
     const attempts = TTML_BASES.map(async (base) => {
       const response = await fetchWithTimeout(base + '/' + item.ttmlPath, 12000);
       if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -935,7 +1275,37 @@
   sheet.addEventListener('click', (event) => {
     if (event.target === sheet) closePreview();
   });
+  $('#key-button').addEventListener('click', () => {
+    if ($('#key-panel').hidden) openKeyPanel();
+    else closeKeyPanel();
+  });
+  $('#key-close').addEventListener('click', closeKeyPanel);
+  $('#key-save').addEventListener('click', saveKeyPanel);
+  $('#key-panel').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
+      event.preventDefault();
+      saveKeyPanel();
+    }
+  });
+  $('#key-clear').addEventListener('click', async () => {
+    await clearStoredKey();
+    state.apiBase = '';
+    state.apiKey = '';
+    $('#api-base').value = '';
+    $('#api-key').value = '';
+    $('#key-error').textContent = '';
+    updateKeyButton();
+    closeKeyPanel();
+    toast('已清除密钥');
+    await switchToLocal();
+  });
+  document.addEventListener('click', (event) => {
+    if ($('#key-panel').hidden) return;
+    if (event.target.closest('#key-panel') || event.target.closest('#key-button')) return;
+    closeKeyPanel();
+  });
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !$('#key-panel').hidden) closeKeyPanel();
     if (event.key === 'Escape' && sheet.classList.contains('open')) closePreview();
     if (event.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
       event.preventDefault();
@@ -946,7 +1316,16 @@
   // A refresh always starts from a blank homepage; search is live and does
   // not keep query state in the URL.
   history.replaceState(null, '', location.pathname);
-  loadIndex().then((ready) => {
+  loadKeySettings().then(async () => {
+    if (apiMode()) {
+      state.ready = true;
+      setStatus('', 'API 已连接');
+      metaEl.textContent = '输入关键词或音源 ID';
+      showEmpty('输入关键词搜索', '可搜索歌名、艺人、专辑或音源 ID。');
+      if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch();
+      return;
+    }
+    const ready = await loadIndex();
     if (!ready) return;
     if (queryInput.value.trim() || sourceIdInput.value.trim()) runSearch();
     else resetHome();
