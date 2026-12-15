@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../shared/service_info.dart';
 import 'theme.dart';
 
@@ -106,7 +108,12 @@ String _safeReturnTo(String value) {
   return '/';
 }
 
-String _jsonString(String value) => '"${value.replaceAll('\\', r'\\').replaceAll('"', r'\"')}"';
+/// A JSON string literal that is also safe inside a `<script>` block: `<`,
+/// `>` and `&` become escapes, so a value cannot close the tag.
+String _jsonString(String value) => jsonEncode(value)
+    .replaceAll('<', r'\u003c')
+    .replaceAll('>', r'\u003e')
+    .replaceAll('&', r'\u0026');
 
 String _escape(String value) => value
     .replaceAll('&', '&amp;')
