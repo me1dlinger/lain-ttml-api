@@ -125,7 +125,7 @@ Environment variables override the config file, which overrides defaults. The co
 | `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | Request log database |
 | `REQUEST_LOG_ENABLED` | `true` | Record API requests |
 | `REQUEST_LOG_RETENTION_DAYS` | `30` | Log retention, `0` keeps everything |
-| `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download URL |
+| `AMLL_DB_ZIP_URL` | codeload `main` | Full rebuild download URL; point it at a reachable mirror |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | Persisted console settings |
 | `RATE_LIMIT_PER_MINUTE` | `120` | Requests per IP per minute |
 | `GITHUB_TOKEN` | empty | Token for upstream and index requests |
@@ -136,7 +136,10 @@ Environment variables override the config file, which overrides defaults. The co
 The image bundles `data/amll-index.json.gz` with TTML metadata only, so search works at startup.
 
 - The service refreshes from `INDEX_URL` every `INDEX_REFRESH_HOURS`.
-- A `/admin` schedule can pick `amll-db`, which downloads AMLL DB and rebuilds the index in-process.
+- The fast path is the **prebuilt index (Release asset)**: a snapshot download, no full archive.
+- `amll-db` is a **full rebuild**: it downloads the ~300 MB AMLL DB archive and parses ~30k TTML files locally, so it is much slower than the prebuilt path.
+- A download fails after 30 seconds without new bytes; it retries at most three times and resumes the partial file with `Range`. `AMLL_DB_ZIP_URL` can point at a reachable mirror.
+- Stop a rebuild from `/admin`, or call `POST /api/admin/index/cancel`. The download stops immediately; extraction finishes the current step, and parsing checks for cancellation every 500 files.
 - The `sync-index` workflow only updates the bundled snapshot and the rolling release; the service runs without it.
 
 TTML bodies are fetched from the primary upstream and the fallback mirrors in parallel, first success wins, and are then cached in `CACHE_DIR/ttml`. A single fetch waits at most 12 seconds.

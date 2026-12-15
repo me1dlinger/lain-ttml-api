@@ -53,7 +53,7 @@ String _dashboard({
     <div class="admin-actions">
       ${apiKeyIsDefault ? '<span class="status-pill warn"><span class="dot"></span>默认密钥</span>' : '<span class="status-pill"><span class="dot"></span>自定义密钥</span>'}
       <button class="btn btn-secondary" type="button" id="refresh-release">
-        ${uiIcon('refresh')}<span>更新索引</span>
+        ${uiIcon('refresh')}<span id="refresh-release-label">更新索引（预构建）</span>
       </button>
       <button class="btn btn-primary" type="button" id="rebuild">
         ${uiIcon('layers')}<span>全量重建</span>
@@ -143,7 +143,12 @@ String _dashboard({
     <section class="panel">
       <div class="panel-head">
         <h2>最近任务</h2>
-        <span class="hint" id="job-updated">—</span>
+        <div class="panel-head-actions">
+          <span class="hint" id="job-updated">—</span>
+          <button class="btn btn-secondary btn-sm" type="button" id="job-cancel" hidden>
+            ${uiIcon('stop')}<span>停止</span>
+          </button>
+        </div>
       </div>
       <div class="job-banner">
         <span class="job-icon" id="job-icon">${uiIcon('clock')}</span>
@@ -227,7 +232,7 @@ String _dashboard({
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rebuild-title">
     <div class="dialog-icon">${uiIcon('alert')}</div>
     <h3 id="rebuild-title">全量重建索引？</h3>
-    <p>将下载 AMLL TTML DB（约 300MB）并在本机重建索引。重建期间搜索使用当前索引。</p>
+    <p>数据源：AMLL TTML DB 全量重建（约 300 MB）。重建期间搜索使用当前索引。</p>
     <div class="dialog-actions">
       <button class="btn btn-secondary" type="button" id="rebuild-cancel">取消</button>
       <button class="btn btn-primary" type="button" id="rebuild-confirm">开始重建</button>
@@ -321,7 +326,8 @@ String get adminJs => r'''
     indexReady: $('#index-ready'), serverClock: $('#server-clock'),
     jobIcon: $('#job-icon'), jobTitle: $('#job-title'), jobSub: $('#job-sub'),
     jobPill: $('#job-pill'), jobProgress: $('#job-progress'), jobInfo: $('#job-info'),
-    jobUpdated: $('#job-updated'),
+    jobUpdated: $('#job-updated'), jobCancel: $('#job-cancel'),
+    refreshLabel: $('#refresh-release-label'),
     sourceBars: $('#source-bars'), sourceTotal: $('#source-total'),
     autoRefresh: $('#auto-refresh'), interval: $('#interval-hours'), source: $('#schedule-source'),
     scheduleState: $('#schedule-state'), scheduleNext: $('#schedule-next'), scheduleNote: $('#schedule-note'),
@@ -360,11 +366,11 @@ String get adminJs => r'''
   }
 
   function jobStateLabel(jobState) {
-    return { idle: '空闲', running: '进行中', success: '已完成', failed: '失败' }[jobState] || jobState || '空闲';
+    return { idle: '空闲', running: '进行中', success: '已完成', failed: '失败', cancelled: '已停止' }[jobState] || jobState || '空闲';
   }
 
   function jobTitle(jobState) {
-    return { idle: '等待任务', running: '正在更新索引', success: '索引更新完成', failed: '索引更新失败' }[jobState] || '等待任务';
+    return { idle: '等待任务', running: '正在更新索引', success: '索引更新完成', failed: '索引更新失败', cancelled: '索引更新已停止' }[jobState] || '等待任务';
   }
 
   function render(data) {
@@ -456,36 +462,50 @@ String get adminJs => r'''
     const jobState = job.state || 'idle';
     const running = jobState === 'running';
     els.jobIcon.className = 'job-icon ' + jobState;
-    els.jobIcon.innerHTML = running ? L.ICONS.refresh : jobState === 'success' ? L.ICONS.check : jobState === 'failed' ? L.ICONS.alert : L.ICONS.clock;
+    els.jobIcon.innerHTML = running ? L.ICONS.refresh
+      : jobState === 'success' ? L.ICONS.check
+        : jobState === 'failed' ? L.ICONS.alert
+          : jobState === 'cancelled' ? L.ICONS.close : L.ICONS.clock;
     els.jobTitle.textContent = jobTitle(jobState);
     const phase = job.phase || (jobState === 'idle' ? '尚未运行更新' : '');
-    const jobSource = job.source === 'amll-db' ? 'AMLL DB 全量重建'
-      : job.source === 'release' ? '预构建索引' : '';
-    els.jobSub.textContent = [phase, jobSource].filter(Boolean).join(' · ') || '尚未运行更新';
+    els.jobSub.textContent = phase || '尚未运行更新';
     els.jobPill.className = 'job-pill ' + jobState;
     els.jobPill.textContent = jobStateLabel(jobState);
-    els.jobProgress.className = 'progress' + (running ? ' indeterminate' : '');
+    const percent = job.percent != null ? Math.max(0, Math.min(100, Number(job.percent))) : null;
+    els.jobProgress.className = 'progress' + (running && percent === null ? ' indeterminate' : '');
     const fill = els.jobProgress.firstElementChild;
-    if (running) {
+    if (percent !== null) {
+      fill.style.width = percent + '%';
+    } else if (running) {
       fill.style.width = '35%';
     } else if (jobState === 'success') {
       fill.style.width = '100%';
     } else {
       fill.style.width = '0%';
     }
-    const started = job.startedAt ? new Date(job.startedAt).getTime() : null;
-    const finished = job.finishedAt ? new Date(job.finishedAt).getTime() : null;
-    const duration = started ? ((finished || Date.now()) - started) / 1000 : null;
+    const elapsedMs = Number(job.elapsedMs) || 0;
+    const bytes = Number(job.bytes) || 0;
+    const totalBytes = Number(job.totalBytes) || 0;
+    const speed = Number(job.speedBps) || 0;
+    const progressHtml = bytes > 0
+      ? row('下载进度', formatBytes(bytes) + (totalBytes > 0
+        ? ' / ' + formatBytes(totalBytes) + (percent !== null ? ' · ' + percent + '%' : '')
+        : ''))
+      : '';
+    const speedHtml = running && speed > 0 ? row('速度', formatBytes(speed) + '/s') : '';
     els.jobInfo.innerHTML =
       row('数据源', val(job.source === 'amll-db' ? 'AMLL TTML DB 全量重建' : job.source === 'release' ? '预构建索引（Release）' : job.source)) +
       row('开始时间', dateValue(job.startedAt)) +
       row('完成时间', dateValue(job.finishedAt)) +
-      row('耗时', duration === null ? '—' : formatDuration(duration)) +
+      row('耗时', elapsedMs > 0 ? formatDuration(elapsedMs / 1000) : '—') +
+      progressHtml + speedHtml +
       row('写入条目', job.entries != null ? formatNumber(job.entries) + ' 条' : '—') +
-      (job.message ? row('信息', '<span style="color:var(--danger)">' + escapeHtml(job.message) + '</span>') : '');
+      (job.message && job.message !== job.phase ? row('信息', '<span' + (jobState === 'failed' ? ' style="color:var(--danger)"' : '') + '>' + escapeHtml(job.message) + '</span>') : '');
     els.jobUpdated.textContent = job.finishedAt ? '完成于 ' + L.formatDateShort(job.finishedAt) : (running ? '进行中' : '—');
+    els.jobCancel.hidden = !running;
     els.refreshRelease.disabled = running;
     els.rebuild.disabled = running;
+    els.refreshLabel.textContent = (settings.source === 'amll-db' ? '更新索引（AMLL DB）' : '更新索引（预构建）');
 
     // schedule
     if (!state.dirty) {
@@ -677,16 +697,33 @@ String get adminJs => r'''
 
   async function startRefresh(source) {
     try {
-      await requestJSON('/api/admin/index/refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      }, { source });
+      await requestJSON('/api/admin/index/refresh?source=' + encodeURIComponent(source), {
+        method: 'POST'
+      });
       toast(source === 'amll-db' ? '重建已开始' : '更新已开始');
       await loadStatus();
       startFastPoll();
     } catch (error) {
       toast(error.message || '无法开始更新', 'error');
     }
+  }
+
+  async function cancelRefresh() {
+    els.jobCancel.disabled = true;
+    try {
+      await requestJSON('/api/admin/index/cancel', { method: 'POST' });
+      toast('已停止');
+    } catch (error) {
+      toast(error.status === 409 ? '任务已结束' : (error.message || '停止失败'), 'error');
+    } finally {
+      await loadStatus();
+      els.jobCancel.disabled = false;
+    }
+  }
+
+  function openRebuildDialog() {
+    els.dialog.classList.add('open');
+    els.dialog.setAttribute('aria-hidden', 'false');
   }
 
   async function saveSettings() {
@@ -714,11 +751,15 @@ String get adminJs => r'''
     }
   }
 
-  els.refreshRelease.addEventListener('click', () => startRefresh('release'));
-  els.rebuild.addEventListener('click', () => {
-    els.dialog.classList.add('open');
-    els.dialog.setAttribute('aria-hidden', 'false');
+  els.refreshRelease.addEventListener('click', () => {
+    const source = state.status && state.status.settings
+      ? state.status.settings.source
+      : 'release';
+    if (source === 'amll-db') openRebuildDialog();
+    else startRefresh('release');
   });
+  els.rebuild.addEventListener('click', openRebuildDialog);
+  els.jobCancel.addEventListener('click', cancelRefresh);
   $('#rebuild-cancel').addEventListener('click', () => {
     els.dialog.classList.remove('open');
     els.dialog.setAttribute('aria-hidden', 'true');

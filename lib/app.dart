@@ -60,11 +60,7 @@ class LainTtmlApi {
       indexStore,
       ttml ?? TtmlService(config: config, store: indexStore),
       SearchService(indexStore),
-      auth ??
-          ApiKeyAuth(
-            key: config.apiKey,
-            cookiePrefix: 'lain_ttml',
-          ),
+      auth ?? ApiKeyAuth(key: config.apiKey, cookiePrefix: 'lain_ttml'),
       limiter ?? RateLimiter(limit: config.rateLimitPerMinute),
       adminSettings,
       updater ??
@@ -153,6 +149,10 @@ class LainTtmlApi {
       ..post(
         '/api/admin/index/refresh',
         (Request request) => _authGuarded(request, _adminRefresh),
+      )
+      ..post(
+        '/api/admin/index/cancel',
+        (Request request) => _authGuarded(request, _adminCancel),
       )
       ..get(
         '/api/admin/index/status',
@@ -591,7 +591,7 @@ class LainTtmlApi {
   }
 
   Future<Response> _adminRefresh(Request request) async {
-    if (updater.running) {
+    if (updater.busy) {
       return jsonResponse(
         envelope(
           {'job': updater.job.toJson()},
@@ -608,6 +608,24 @@ class LainTtmlApi {
     final job = updater.start(source: requested);
     return jsonResponse(
       envelope({'job': job.toJson()}, code: 202, msg: 'refresh started'),
+      status: 202,
+    );
+  }
+
+  Future<Response> _adminCancel(Request request) async {
+    final job = updater.cancel();
+    if (job == null) {
+      return jsonResponse(
+        envelope(
+          {'job': updater.job.toJson()},
+          code: 409,
+          msg: 'no refresh is running',
+        ),
+        status: 409,
+      );
+    }
+    return jsonResponse(
+      envelope({'job': job.toJson()}, code: 202, msg: 'refresh cancelled'),
       status: 202,
     );
   }

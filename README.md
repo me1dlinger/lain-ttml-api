@@ -125,7 +125,7 @@ curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o l
 | `REQUEST_LOG_PATH` | `CACHE_DIR/requests.sqlite3` | 请求日志数据库 |
 | `REQUEST_LOG_ENABLED` | `true` | 是否记录接口请求 |
 | `REQUEST_LOG_RETENTION_DAYS` | `30` | 日志保留天数，`0` 不清理 |
-| `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址 |
+| `AMLL_DB_ZIP_URL` | codeload `main` | 全量重建下载地址；可指向可达镜像 |
 | `ADMIN_SETTINGS` | `CACHE_DIR/admin-settings.json` | 管理设置持久化 |
 | `RATE_LIMIT_PER_MINUTE` | `120` | 每 IP 每分钟请求上限 |
 | `GITHUB_TOKEN` | 空 | 上游与索引请求令牌 |
@@ -136,7 +136,10 @@ curl -H 'X-API-Key: admin@ttml' 'http://127.0.0.1:8383/api/ttml/ncm/186016' -o l
 镜像内置 `data/amll-index.json.gz`，只含 TTML 元数据，启动即可搜索。
 
 - 服务按 `INDEX_REFRESH_HOURS` 从 `INDEX_URL` 自动刷新。
-- `/admin` 的定时任务可选择 `amll-db`，由服务进程下载 AMLL DB 并重建索引。
+- 快路径是**预构建索引（Release 资产）**：只下载索引快照，不用下载全量压缩包。
+- `amll-db` 是**全量重建**：下载约 300MB 的 AMLL DB 压缩包，再在本机解析约 3 万个 TTML 文件，耗时取决于机器与网络。
+- 下载连续 30 秒没有新数据即失败；最多尝试 3 次，已下载的部分文件会自动用 `Range` 续传。`AMLL_DB_ZIP_URL` 可指向可达镜像。
+- 重建任务可在 `/admin` 点“停止”，或调用 `POST /api/admin/index/cancel`；下载阶段会立即停止；解压需等当前步骤结束，解析每 500 个文件检查一次取消。
 - `sync-index` workflow 只更新仓库内置快照与滚动 Release，不运行它服务也能正常工作。
 
 TTML 正文首次请求时并发尝试主上游与备用镜像，取最先成功的响应；成功后写入 `CACHE_DIR/ttml`。单次获取最多等待 12 秒。

@@ -28,6 +28,7 @@ Future<IndexBuildResult> buildIndexFromDirectory({
   required Directory repo,
   required File output,
   String? sourceCommit,
+  void Function(int files, int entries)? onProgress,
 }) async {
   if (!await repo.exists()) {
     throw ArgumentError('repo not found: ${repo.path}');
@@ -41,6 +42,8 @@ Future<IndexBuildResult> buildIndexFromDirectory({
   };
   final entries = <Map<String, Object?>>[];
   final counts = <String, int>{};
+  var files = 0;
+  var nextReport = 500;
 
   for (final mapping in dirs.entries) {
     final dir = Directory('${repo.path}/${mapping.key}');
@@ -80,8 +83,14 @@ Future<IndexBuildResult> buildIndexFromDirectory({
           'u': _first(meta['ttmlAuthorGithubLogin']),
       });
       counts[mapping.value] = (counts[mapping.value] ?? 0) + 1;
+      files++;
+      if (files >= nextReport) {
+        nextReport = files + 500;
+        onProgress?.call(files, entries.length);
+      }
     }
   }
+  onProgress?.call(files, entries.length);
 
   entries.sort((a, b) {
     final bySource = '${a['s']}'.compareTo('${b['s']}');

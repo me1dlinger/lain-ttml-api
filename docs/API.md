@@ -143,6 +143,7 @@ curl -b cookie.txt 'http://127.0.0.1:8383/api/admin/index/status'
 | GET | `/api/auth/session` | 当前会话 |
 | GET/PUT | `/api/admin/settings` | 自动更新计划（需会话 Cookie 或 API 密钥） |
 | POST | `/api/admin/index/refresh` | 立即刷新索引（需会话 Cookie 或 API 密钥） |
+| POST | `/api/admin/index/cancel` | 停止正在运行的刷新任务（需会话 Cookie 或 API 密钥） |
 | GET | `/api/admin/index/status` | 索引 / 服务 / 缓存 / 任务 / 计划状态 |
 | GET | `/api/admin/logs` | API 请求日志（过滤 / 分页 / 汇总） |
 
@@ -302,8 +303,10 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
   "body": {
     "settings": { "autoRefresh": true, "intervalHours": 6, "source": "release",
                   "lastRunAt": "...", "lastResult": "success", "lastEntries": 12707 },
-    "job": { "state": "success", "phase": "完成", "source": "release",
-             "startedAt": "...", "finishedAt": "...", "entries": 12707 },
+    "job": { "state": "running", "phase": "下载 AMLL TTML DB：1.3 MB / 8.0 MB",
+             "source": "amll-db", "startedAt": "...", "bytes": 1310720,
+             "totalBytes": 8388608, "percent": 16, "speedBps": 262175,
+             "elapsedMs": 5000 },
     "index": { "ready": true, "entries": 12707, "sources": { "ncm": 3842 },
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
@@ -321,8 +324,14 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
 }
 ```
 
-`job.state` 为 `idle` / `running` / `success` / `failed`；`running` 时 `phase` 是当前步骤
+`job.state` 为 `idle` / `running` / `success` / `failed` / `cancelled`；`cancelled` 时
+`phase` 与 `message` 为 `已停止`，并带 `finishedAt`。`running` 时 `phase` 是当前步骤
 （下载索引 / 下载 AMLL TTML DB / 解压 / 解析元数据 / 应用索引）。
+
+下载进度字段：`bytes` 当前尝试已下载字节数；`totalBytes` 仅在上游返回
+content-length 时出现；`percent`（0–100）仅在总大小已知时出现；`speedBps`
+是当前尝试的下载速度；`elapsedMs` 是任务开始至今的毫秒数。重试时 `phase`
+会带次数，例如 `下载 AMLL TTML DB（第 2/3 次）：1.3 MB / 8.0 MB`。
 
 ### GET /api/admin/settings
 
@@ -338,12 +347,12 @@ Body（字段均可选）：
 ```
 
 - `intervalHours` 范围 1–720；
-- `source`：`release`（下载预构建索引，快）或 `amll-db`（下载 AMLL DB 全量重建，约 300MB，需要 `unzip`）；
+- `source`：`release`（下载预构建索引，快）或 `amll-db`（下载 AMLL DB 全量重建，约 300MB，需要 `unzip`）；该值驱动定时任务与 `/refresh` 的默认来源，控制台“更新索引”也跟随它（`amll-db` 时先弹确认），“全量重建”固定使用 `amll-db`；
 - 保存后会立即重新安排定时任务。
 
 ### POST /api/admin/index/refresh
 
-参数 `source`（可选，默认取设置）。立即开始一次刷新并返回任务：
+参数 `source`（可选，默认取设置）。`release` 下载预构建索引快照，是快路径；`amll-db` 下载全量压缩包并在本机重建。立即开始一次刷新并返回任务：
 
 ```json
 { "code": 202, "msg": "refresh started",
@@ -351,6 +360,30 @@ Body（字段均可选）：
 ```
 
 已有刷新在跑时返回 `409`。刷新回归属索引的 `/health` 的 `job` 字段。
+
+`amll-db` 下载连续 30 秒没有新数据即失败，最多尝试 3 次；已写入的部分压缩包会
+用 `Range: bytes=<len>-` 续传（接受 `206` 追加、`200` 从头覆盖）。压缩包地址由
+`AMLL_DB_ZIP_URL` 决定，可指向可达镜像。
+
+### POST /api/admin/index/cancel
+
+停止正在运行的刷新任务：
+
+```json
+{ "code": 202, "msg": "refresh cancelled",
+  "body": { "job": { "state": "cancelled", "phase": "已停止", "source": "amll-db",
+                     "startedAt": "...", "finishedAt": "...", "message": "已停止",
+                     "bytes": 3145728, "totalBytes": 8388608, "percent": 38,
+                     "speedBps": 0, "elapsedMs": 11910 } } }
+```
+
+没有任务运行时返回 `409`：
+
+```json
+{ "code": 409, "msg": "no refresh is running", "body": { "job": { "state": "idle" } } }
+```
+
+下载阶段会立即中止并保留部分文件供下次续传；解压会在当前步骤结束后停止，解析每 500 个文件检查一次取消。
 
 ---
 
@@ -462,7 +495,7 @@ Body（字段均可选）：
 | 429 | 超过每分钟限流或登录尝试过多 | 按 `Retry-After` 重试 |
 | 502 | 上游（GitHub raw）返回异常状态 | 检查网络/代理/镜像前缀 |
 | 504 | 上游获取超时 | 检查网络，或配置 `AMLL_FALLBACK_BASES` |
-| 409 | 已有刷新任务在运行 | 轮询 `/api/admin/index/status`，完成后重试 |
+| 409 | 已有刷新任务在运行，或停止时没有任务 | 轮询 `/api/admin/index/status`；停止接口在无任务时返回 `no refresh is running` |
 | 503 | 索引尚未加载完成 | 稍后重试，或检查 `/health` 的 `index.error` |
 | 500 | 服务内部错误 | 查看容器日志 |
 

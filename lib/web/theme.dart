@@ -937,6 +937,7 @@ kbd {
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .panel-head h2 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
 .panel-head .hint { color: var(--text-tertiary); font-size: 11.5px; }
+.panel-head-actions { display: flex; align-items: center; gap: 10px; }
 .info-list { display: flex; flex-direction: column; }
 .info-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .info-row:last-child { border-bottom: 0; }
@@ -961,6 +962,7 @@ kbd {
 .job-icon.running svg { animation: spin 1.2s linear infinite; }
 .job-icon.success { background: var(--success-weak); color: var(--success); }
 .job-icon.failed { background: var(--danger-weak); color: var(--danger); }
+.job-icon.cancelled { background: var(--panel-muted); color: var(--text-secondary); }
 .job-copy { flex: 1; min-width: 0; }
 .job-title { font-size: 13px; font-weight: 600; }
 .job-sub { color: var(--text-tertiary); font-size: 11.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -968,6 +970,7 @@ kbd {
 .job-pill.running { background: var(--accent-weak); color: var(--accent); }
 .job-pill.success { background: var(--success-weak); color: var(--success); }
 .job-pill.failed { background: var(--danger-weak); color: var(--danger); }
+.job-pill.cancelled { background: var(--panel-muted); color: var(--text-secondary); }
 .progress { height: 5px; border-radius: 999px; background: var(--panel-muted); overflow: hidden; margin: 2px 0 14px; }
 .progress span { display: block; height: 100%; border-radius: 999px; background: var(--accent); width: 35%; transition: width 0.4s var(--ease); }
 .progress.indeterminate span { animation: progress-slide 1.25s var(--ease) infinite; }
@@ -1231,6 +1234,8 @@ const Map<String, String> uiIcons = {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10" width="15" height="10.5" rx="3"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14v2.5"/></svg>',
   'refresh':
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/></svg>',
+  'stop':
+      '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></svg>',
   'database':
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/><path d="M4 11.5v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>',
   'layers':
@@ -1287,7 +1292,8 @@ String renderHeader({required String active, String trailing = ''}) {
 ''';
 }
 
-String renderFooter() => '''
+String renderFooter() =>
+    '''
 <footer class="site-footer">
   <div class="container footer-inner">
     <span>歌词数据来自 AMLL TTML DB（CC0-1.0） · v$serviceVersion</span>

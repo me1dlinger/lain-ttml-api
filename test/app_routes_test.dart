@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:lain_ttml_api/app.dart';
+import 'package:lain_ttml_api/service/admin_settings.dart';
+import 'package:lain_ttml_api/service/index_updater.dart';
 import 'package:lain_ttml_api/service/ttml_service.dart';
+import 'package:lain_ttml_api/service/upstream.dart';
 import 'package:shelf/shelf.dart';
 import 'package:test/test.dart';
 
@@ -9,12 +14,43 @@ import 'fixtures.dart';
 
 void main() {
   late LainTtmlApi api;
+  late Completer<void> downloadStarted;
 
   setUp(() async {
     final store = await storeWith(fixtureEntries);
+    downloadStarted = Completer<void>();
+    final settings = AdminSettingsStore(
+      file: File(store.config.adminSettingsPath),
+    );
+    final updater = IndexUpdater(
+      config: store.config,
+      store: store,
+      settingsStore: settings,
+      download:
+          (
+            uri,
+            target, {
+            String? bearerToken,
+            DownloadCancelToken? cancelToken,
+            void Function(int received, int? totalBytes)? onProgress,
+          }) {
+            if (!downloadStarted.isCompleted) {
+              downloadStarted.complete();
+            }
+            final completer = Completer<int>();
+            cancelToken?.onCancel(() {
+              if (!completer.isCompleted) {
+                completer.completeError(const DownloadCancelledException());
+              }
+            });
+            return completer.future;
+          },
+    );
     api = LainTtmlApi(
       config: store.config,
       store: store,
+      settingsStore: settings,
+      updater: updater,
       ttml: TtmlService(
         config: store.config,
         store: store,
@@ -35,10 +71,7 @@ void main() {
     Request(
       'GET',
       Uri.parse('http://localhost$path'),
-      headers: {
-        'cookie': ?cookie,
-        ...?headers,
-      },
+      headers: {'cookie': ?cookie, ...?headers},
     ),
   );
 
@@ -129,14 +162,17 @@ void main() {
     expect((payload['index'] as Map<dynamic, dynamic>)['ready'], isTrue);
   });
 
-  test('/api/search is a 403 with the documented envelope without a key', () async {
-    final response = await get('/api/search?title=晴天');
-    expect(response.statusCode, 403);
-    final body = jsonDecode(await response.readAsString());
-    expect(body['code'], 403);
-    expect(body['msg'], 'invalid api key');
-    expect(body['body'], isNull);
-  });
+  test(
+    '/api/search is a 403 with the documented envelope without a key',
+    () async {
+      final response = await get('/api/search?title=晴天');
+      expect(response.statusCode, 403);
+      final body = jsonDecode(await response.readAsString());
+      expect(body['code'], 403);
+      expect(body['msg'], 'invalid api key');
+      expect(body['body'], isNull);
+    },
+  );
 
   test('/api/search accepts the key as header, bearer and query', () async {
     final header = await getJson('/api/search?title=晴天', headers: keyed);
@@ -196,7 +232,11 @@ void main() {
     for (final path in ['/', '/admin', '/docs', '/docs?raw=1']) {
       final response = await get(path);
       expect(response.statusCode, 200, reason: path);
-      expect(response.headers['content-type'], contains('text/html'), reason: path);
+      expect(
+        response.headers['content-type'],
+        contains('text/html'),
+        reason: path,
+      );
       final html = await response.readAsString();
       expect(html, contains('id="login-form"'), reason: path);
       expect(html, contains('/api/auth/login'), reason: path);
@@ -243,15 +283,18 @@ void main() {
     expect(await favicon.readAsString(), contains('<svg'));
   });
 
-  test('/admin without a session renders the login page, not the console', () async {
-    final response = await get('/admin');
-    expect(response.statusCode, 200);
-    final html = await response.readAsString();
-    expect(html, contains('访问密钥'));
-    expect(html, contains('id="login-form"'));
-    expect(html, contains('/api/auth/login'));
-    expect(html, isNot(contains('id="stat-entries"')));
-  });
+  test(
+    '/admin without a session renders the login page, not the console',
+    () async {
+      final response = await get('/admin');
+      expect(response.statusCode, 200);
+      final html = await response.readAsString();
+      expect(html, contains('访问密钥'));
+      expect(html, contains('id="login-form"'));
+      expect(html, contains('/api/auth/login'));
+      expect(html, isNot(contains('id="stat-entries"')));
+    },
+  );
 
   test('login rejects a wrong key with 401', () async {
     final wrong = await sendResponse(
@@ -263,29 +306,32 @@ void main() {
     expect(jsonDecode(await wrong.readAsString())['msg'], 'invalid api key');
   });
 
-  test('login sets the session cookie and the optional remember cookie', () async {
-    final response = await sendResponse(
-      'POST',
-      '/api/auth/login',
-      body: {'key': testApiKey, 'remember': true},
-    );
-    expect(response.statusCode, 200);
-    final body =
-        jsonDecode(await response.readAsString()) as Map<String, dynamic>;
-    expect((body['body'] as Map<dynamic, dynamic>)['authenticated'], isTrue);
-    final cookies = setCookies(response);
-    expect(cookies, hasLength(2));
-    expect(cookies.first, contains('lain_ttml_session='));
-    expect(cookies.first, contains('HttpOnly'));
-    expect(cookies.last, contains('lain_ttml_remember='));
+  test(
+    'login sets the session cookie and the optional remember cookie',
+    () async {
+      final response = await sendResponse(
+        'POST',
+        '/api/auth/login',
+        body: {'key': testApiKey, 'remember': true},
+      );
+      expect(response.statusCode, 200);
+      final body =
+          jsonDecode(await response.readAsString()) as Map<String, dynamic>;
+      expect((body['body'] as Map<dynamic, dynamic>)['authenticated'], isTrue);
+      final cookies = setCookies(response);
+      expect(cookies, hasLength(2));
+      expect(cookies.first, contains('lain_ttml_session='));
+      expect(cookies.first, contains('HttpOnly'));
+      expect(cookies.last, contains('lain_ttml_remember='));
 
-    final noRemember = await sendResponse(
-      'POST',
-      '/api/auth/login',
-      body: {'key': testApiKey, 'remember': false},
-    );
-    expect(setCookies(noRemember), hasLength(1));
-  });
+      final noRemember = await sendResponse(
+        'POST',
+        '/api/auth/login',
+        body: {'key': testApiKey, 'remember': false},
+      );
+      expect(setCookies(noRemember), hasLength(1));
+    },
+  );
 
   test('the session cookie opens /admin and the read APIs', () async {
     final cookie = await login();
@@ -324,7 +370,10 @@ void main() {
     final response = await sendResponse('POST', '/api/auth/logout');
     expect(response.statusCode, 200);
     final cookies = setCookies(response);
-    expect(cookies.where((cookie) => cookie.contains('Max-Age=0')), hasLength(2));
+    expect(
+      cookies.where((cookie) => cookie.contains('Max-Age=0')),
+      hasLength(2),
+    );
     expect(
       cookies.any((cookie) => cookie.startsWith('lain_ttml_session=')),
       isTrue,
@@ -354,21 +403,24 @@ void main() {
     }
   });
 
-  test('a valid remember cookie renews the session on the page response', () async {
-    final cookie = await rememberCookie();
-    final page = await get('/admin', cookie: cookie);
-    expect(page.statusCode, 200);
-    expect(await page.readAsString(), contains('id="stat-entries"'));
-    final renewed = setCookies(page);
-    expect(
-      renewed.any(
-        (value) =>
-            value.startsWith('lain_ttml_session=') &&
-            !value.contains('Max-Age=0'),
-      ),
-      isTrue,
-    );
-  });
+  test(
+    'a valid remember cookie renews the session on the page response',
+    () async {
+      final cookie = await rememberCookie();
+      final page = await get('/admin', cookie: cookie);
+      expect(page.statusCode, 200);
+      expect(await page.readAsString(), contains('id="stat-entries"'));
+      final renewed = setCookies(page);
+      expect(
+        renewed.any(
+          (value) =>
+              value.startsWith('lain_ttml_session=') &&
+              !value.contains('Max-Age=0'),
+        ),
+        isTrue,
+      );
+    },
+  );
 
   test('the keyed admin API reports rich status', () async {
     final cookie = await login();
@@ -433,15 +485,100 @@ void main() {
     expect(body['code'], 400);
   });
 
-  test('admin APIs reject an anonymous request with the auth envelope', () async {
-    final status = await getJson('/api/admin/index/status');
-    expect(status['code'], 403);
-    expect(status['msg'], 'invalid api key');
-    final settings = await getJson('/api/admin/settings');
-    expect(settings['code'], 403);
-    final refresh = await send('POST', '/api/admin/index/refresh');
-    expect(refresh['code'], 403);
+  test(
+    'admin APIs reject an anonymous request with the auth envelope',
+    () async {
+      final status = await getJson('/api/admin/index/status');
+      expect(status['code'], 403);
+      expect(status['msg'], 'invalid api key');
+      final settings = await getJson('/api/admin/settings');
+      expect(settings['code'], 403);
+      final refresh = await send('POST', '/api/admin/index/refresh');
+      expect(refresh['code'], 403);
+      final cancel = await send('POST', '/api/admin/index/cancel');
+      expect(cancel['code'], 403);
+    },
+  );
+
+  test('refresh without a source uses the stored settings source', () async {
+    final cookie = await login();
+    final saved = await send(
+      'PUT',
+      '/api/admin/settings',
+      body: {'source': 'amll-db'},
+      cookie: cookie,
+    );
+    expect(saved['code'], 200);
+    final started = await send(
+      'POST',
+      '/api/admin/index/refresh',
+      cookie: cookie,
+    );
+    expect(started['code'], 202);
+    final job = (started['body'] as Map)['job'] as Map;
+    expect(job['source'], 'amll-db');
+    await downloadStarted.future;
+    final cancelled = await send(
+      'POST',
+      '/api/admin/index/cancel',
+      cookie: cookie,
+    );
+    expect(cancelled['code'], 202);
   });
+
+  test(
+    'POST /api/admin/index/cancel is 202 while running, 409 when idle',
+    () async {
+      final cookie = await login();
+
+      final idle = await send(
+        'POST',
+        '/api/admin/index/cancel',
+        cookie: cookie,
+      );
+      expect(idle['code'], 409);
+      expect(idle['msg'], 'no refresh is running');
+
+      final started = await sendResponse(
+        'POST',
+        '/api/admin/index/refresh?source=amll-db',
+        cookie: cookie,
+      );
+      expect(started.statusCode, 202);
+      await downloadStarted.future;
+
+      final running = await getJson('/api/admin/index/status', cookie: cookie);
+      final runningJob = (running['body'] as Map)['job'] as Map;
+      expect(runningJob['state'], 'running');
+      expect(runningJob['phase'], isNotEmpty);
+
+      final cancelled = await sendResponse(
+        'POST',
+        '/api/admin/index/cancel',
+        cookie: cookie,
+      );
+      expect(cancelled.statusCode, 202);
+      final payload =
+          jsonDecode(await cancelled.readAsString()) as Map<String, dynamic>;
+      expect(payload['code'], 202);
+      final job = (payload['body'] as Map)['job'] as Map;
+      expect(job['state'], 'cancelled');
+      expect(job['phase'], '已停止');
+      expect(job['message'], '已停止');
+      expect(job['finishedAt'], isNotNull);
+
+      final after = await getJson('/api/admin/index/status', cookie: cookie);
+      final afterJob = (after['body'] as Map)['job'] as Map;
+      expect(afterJob['state'], 'cancelled');
+
+      final again = await send(
+        'POST',
+        '/api/admin/index/cancel',
+        cookie: cookie,
+      );
+      expect(again['code'], 409);
+    },
+  );
 
   test('API requests are recorded and visible in the admin log API', () async {
     await getJson('/api/search?title=晴天', headers: keyed);
@@ -457,8 +594,7 @@ void main() {
     );
     expect(
       items.every(
-        (item) =>
-            (item as Map<dynamic, dynamic>)['path'] != '/api/admin/logs',
+        (item) => (item as Map<dynamic, dynamic>)['path'] != '/api/admin/logs',
       ),
       isTrue,
     );
