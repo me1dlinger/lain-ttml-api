@@ -16,7 +16,7 @@ const String serviceTitle = 'Lain TTML';
 const String serviceSubtitle = 'Lyrics API';
 
 /// Released version, reported by `/api/v1/health`.
-const String serviceVersion = '1.2.3';
+const String serviceVersion = '1.2.4';
 
 /// Built-in key used when `API_KEY` and the config file leave it empty.
 const String defaultApiKey = 'admin@ttml';

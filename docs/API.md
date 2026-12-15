@@ -311,7 +311,7 @@ curl 'http://127.0.0.1:8383/api/ttml/ncm/1987638572' -o lyric.ttml
                "builtAt": "...", "sourceCommit": "...", "state": "fresh",
                "loadedFrom": "...", "loadedAt": "...", "snapshotBytes": 697404,
                "refreshMinutes": 360 },
-    "server": { "version": "1.2.3", "startedAt": "...", "now": "...",
+    "server": { "version": "1.2.4", "startedAt": "...", "now": "...",
                 "uptimeSeconds": 42, "port": 8383, "authEnabled": true,
                 "apiKeyIsDefault": true, "rateLimitPerMinute": 120,
                 "rawBase": "...", "mirrorPrefix": "", "ttmlCacheTtlHours": 168 },
