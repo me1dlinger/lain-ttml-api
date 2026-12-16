@@ -9,6 +9,7 @@ import 'app_config.dart';
 import 'model/source.dart';
 import 'router/response.dart';
 import 'shared/api_key_auth.dart';
+import 'shared/favicon.dart';
 import 'shared/service_info.dart';
 import 'service/admin_settings.dart';
 import 'service/index_scheduler.dart';
@@ -201,13 +202,7 @@ class LainTtmlApi {
     },
   );
 
-  Response _favicon(Request request) => Response.ok(
-    faviconSvg,
-    headers: {
-      'Content-Type': 'image/svg+xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=86400',
-    },
-  );
+  Response _favicon(Request request) => faviconResponse(request, faviconSvg);
 
   /// Pages are gated on the server: without a valid session the visitor gets
   /// the login card instead of a flash of the console underneath it.

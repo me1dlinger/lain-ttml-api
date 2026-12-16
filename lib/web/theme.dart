@@ -1273,10 +1273,12 @@ String renderHeader({required String active, String trailing = ''}) {
   <div class="header-inner">
     <a class="brand" href="/" aria-label="Lain TTML API">
       <span class="brand-mark">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M6 16.5V7.2l9-1.6v8.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="4.9" cy="16.7" r="2.2" fill="currentColor"/>
-          <circle cx="13.9" cy="15.2" r="2.2" fill="currentColor"/>
+        <svg viewBox="0 0 64 64" fill="none" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="13" y="19" width="38" height="26" rx="7"/>
+            <path d="M21 29h14"/>
+            <path d="M21 37h22"/>
+          </g>
         </svg>
       </span>
       <span class="brand-text"><strong>Lain TTML</strong><span>Lyrics API</span></span>
@@ -1312,10 +1314,10 @@ String renderFooter() =>
 const String faviconSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="16" fill="#0071e3"/>
-  <g fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M27 27V15l18-4v16"/>
-    <ellipse cx="23" cy="45" rx="5.4" ry="4.6" transform="rotate(-20 23 45)" fill="#fff" stroke="none"/>
-    <ellipse cx="41" cy="41" rx="5.4" ry="4.6" transform="rotate(-20 41 41)" fill="#fff" stroke="none"/>
+  <g fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="13" y="19" width="38" height="26" rx="7"/>
+    <path d="M21 29h14"/>
+    <path d="M21 37h22"/>
   </g>
 </svg>
 ''';
